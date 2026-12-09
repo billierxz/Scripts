@@ -1,7 +1,7 @@
 
 -- ============================================================
 -- BEWITCHED BY BILLIERXZ - KEY SYSTEM + LIBRERIA AIRFLOW
--- V1.1 - by billierxz
+-- V1.2 - by billierxz
 -- Flujo: 1) Sale GUI de Key -> 2) Pones NUBPAYEZSCRIPT -> 3) Se destruye y abre Bewitched
 -- ============================================================
 local TweenService = game:GetService("TweenService")
@@ -205,7 +205,7 @@ local function makeButton(text, y, isPrimary)
     -- Submit en BLANCO, Get Key en negro como antes
     if isPrimary then
         b.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-        b.TextColor3 = Color3.fromRGB(20, 16, 20)
+        b.TextColor3 = Color3.fromRGB(168, 92, 210) -- letras moradas, no negras, sin brillo
     else
         b.BackgroundColor3 = Color3.fromRGB(28, 22, 28)
         b.TextColor3 = Color3.fromRGB(233, 229, 234)
@@ -242,57 +242,152 @@ closeBtn.Parent = canvasGroup
 local closeCorner = Instance.new("UICorner"); closeCorner.CornerRadius = UDim.new(0, 8); closeCorner.Parent = closeBtn
 closeBtn.MouseButton1Click:Connect(function() keyGui:Destroy() end)
 
--- Columna derecha (SIN DISCORD - quitado)
+-- Columna derecha (COMO ESTABA ANTES - segun la foto)
 local rightColumn = Instance.new("Frame")
 rightColumn.Position = UDim2.new(0, 356, 0, 0)
 rightColumn.Size = UDim2.new(0, 244, 0, 340)
 rightColumn.BackgroundTransparency = 1
 rightColumn.Parent = canvasGroup
 
-local function rightLabel(text, y, size, color, bold)
-    local l = Instance.new("TextLabel")
-    l.Position = UDim2.new(0, 28, 0, y)
-    l.Size = UDim2.new(0, 188, 0, 14)
-    l.BackgroundTransparency = 1
-    l.Text = text
-    l.TextColor3 = color
-    l.TextSize = size
-    l.Font = bold and Enum.Font.GothamBold or Enum.Font.Gotham
-    l.TextXAlignment = Enum.TextXAlignment.Left
-    l.Parent = rightColumn
-    return l
-end
-rightLabel("BEWITCHED", 28, 11, Color3.fromRGB(125,115,126), true)
-rightLabel("by billierxz", 44, 12, Color3.fromRGB(233,229,234), true)
-rightLabel("Version", 100, 11, Color3.fromRGB(125,115,126), false)
-local verVal = rightLabel("V1 - Key System", 100, 11, Color3.fromRGB(233,229,234), false)
-verVal.Position = UDim2.new(0, 120, 0, 100); verVal.Size = UDim2.new(0, 96, 0, 14); verVal.TextXAlignment = Enum.TextXAlignment.Right
-rightLabel("Status", 124, 11, Color3.fromRGB(125,115,126), false)
-local statusValue = rightLabel("Key required", 124, 11, Color3.fromRGB(240,176,108), false)
-statusValue.Position = UDim2.new(0, 120, 0, 124); statusValue.Size = UDim2.new(0, 96, 0, 14); statusValue.TextXAlignment = Enum.TextXAlignment.Right
+-- Detectar juego real + executor real
+local gameName = "Unknown game"
+pcall(function()
+    local info = game:GetService("MarketplaceService"):GetProductInfo(game.PlaceId)
+    if info and info.Name then gameName = info.Name end
+end)
+local executorName = "Delta"
+pcall(function()
+    if type(identifyexecutor) == "function" then executorName = tostring(identifyexecutor()) end
+    if executorName == "" or executorName == nil then executorName = "Delta" end
+end)
+-- Acortar nombre del juego como en la foto: "[UP] Just a..."
+local shortGame = gameName
+if #shortGame > 12 then shortGame = string.sub(shortGame, 1, 12) .. "..." end
+
+local detectedLabel = Instance.new("TextLabel")
+detectedLabel.Position = UDim2.new(0, 28, 0, 24)
+detectedLabel.Size = UDim2.new(0, 188, 0, 14)
+detectedLabel.BackgroundTransparency = 1
+detectedLabel.Text = "Detected game"
+detectedLabel.TextColor3 = Color3.fromRGB(125, 115, 126)
+detectedLabel.TextSize = 11
+detectedLabel.Font = Enum.Font.Gotham
+detectedLabel.TextXAlignment = Enum.TextXAlignment.Left
+detectedLabel.Parent = rightColumn
+
+-- Caja del juego detectado
+local gameBox = Instance.new("Frame")
+gameBox.Position = UDim2.new(0, 28, 0, 42)
+gameBox.Size = UDim2.new(0, 188, 0, 48)
+gameBox.BackgroundColor3 = Color3.fromRGB(28, 22, 28)
+gameBox.BorderSizePixel = 0
+gameBox.Parent = rightColumn
+local gameCorner = Instance.new("UICorner"); gameCorner.CornerRadius = UDim.new(0, 10); gameCorner.Parent = gameBox
+local gameStroke = Instance.new("UIStroke"); gameStroke.Color = Color3.fromRGB(40, 32, 41); gameStroke.Parent = gameBox
+
+local gameIcon = Instance.new("ImageLabel")
+gameIcon.Position = UDim2.new(0, 10, 0, 8)
+gameIcon.Size = UDim2.new(0, 32, 0, 32)
+gameIcon.BackgroundTransparency = 1
+gameIcon.Image = "rbxthumb://type=Asset&id=" .. tostring(game.PlaceId) .. "&w=150&h=150"
+gameIcon.Parent = gameBox
+local iconCorner = Instance.new("UICorner"); iconCorner.CornerRadius = UDim.new(0, 8); iconCorner.Parent = gameIcon
+
+local gameTitle = Instance.new("TextLabel")
+gameTitle.Position = UDim2.new(0, 50, 0, 8)
+gameTitle.Size = UDim2.new(0, 130, 0, 16)
+gameTitle.BackgroundTransparency = 1
+gameTitle.Text = shortGame
+gameTitle.TextColor3 = Color3.fromRGB(233, 229, 234)
+gameTitle.TextSize = 12
+gameTitle.Font = Enum.Font.GothamBold
+gameTitle.TextXAlignment = Enum.TextXAlignment.Left
+gameTitle.TextTruncate = Enum.TextTruncate.AtEnd
+gameTitle.Parent = gameBox
+
+local gameSub = Instance.new("TextLabel")
+gameSub.Position = UDim2.new(0, 50, 0, 25)
+gameSub.Size = UDim2.new(0, 130, 0, 14)
+gameSub.BackgroundTransparency = 1
+gameSub.Text = "Bewitched"
+gameSub.TextColor3 = Color3.fromRGB(125, 115, 126)
+gameSub.TextSize = 11
+gameSub.Font = Enum.Font.Gotham
+gameSub.TextXAlignment = Enum.TextXAlignment.Left
+gameSub.Parent = gameBox
+
+-- Executor | Delta (como en la foto)
+local execLabel = Instance.new("TextLabel")
+execLabel.Position = UDim2.new(0, 28, 0, 104)
+execLabel.Size = UDim2.new(0, 90, 0, 14)
+execLabel.BackgroundTransparency = 1
+execLabel.Text = "Executor"
+execLabel.TextColor3 = Color3.fromRGB(125, 115, 126)
+execLabel.TextSize = 11
+execLabel.Font = Enum.Font.Gotham
+execLabel.TextXAlignment = Enum.TextXAlignment.Left
+execLabel.Parent = rightColumn
+
+local execValue = Instance.new("TextLabel")
+execValue.Position = UDim2.new(0, 120, 0, 104)
+execValue.Size = UDim2.new(0, 96, 0, 14)
+execValue.BackgroundTransparency = 1
+execValue.Text = executorName
+execValue.TextColor3 = Color3.fromRGB(233, 229, 234)
+execValue.TextSize = 11
+execValue.Font = Enum.Font.Gotham
+execValue.TextXAlignment = Enum.TextXAlignment.Right
+execValue.TextTruncate = Enum.TextTruncate.AtEnd
+execValue.Parent = rightColumn
+
+-- Status | Key required (como en la foto, ahi es donde se pone el status)
+local statusLabelR = Instance.new("TextLabel")
+statusLabelR.Position = UDim2.new(0, 28, 0, 126)
+statusLabelR.Size = UDim2.new(0, 90, 0, 14)
+statusLabelR.BackgroundTransparency = 1
+statusLabelR.Text = "Status"
+statusLabelR.TextColor3 = Color3.fromRGB(125, 115, 126)
+statusLabelR.TextSize = 11
+statusLabelR.Font = Enum.Font.Gotham
+statusLabelR.TextXAlignment = Enum.TextXAlignment.Left
+statusLabelR.Parent = rightColumn
+
+local statusValue = Instance.new("TextLabel")
+statusValue.Position = UDim2.new(0, 120, 0, 126)
+statusValue.Size = UDim2.new(0, 96, 0, 14)
+statusValue.BackgroundTransparency = 1
+statusValue.Text = "Key required"
+statusValue.TextColor3 = Color3.fromRGB(240, 176, 108)
+statusValue.TextSize = 11
+statusValue.Font = Enum.Font.Gotham
+statusValue.TextXAlignment = Enum.TextXAlignment.Right
+statusValue.TextTruncate = Enum.TextTruncate.AtEnd
+statusValue.Parent = rightColumn
 
 local line = Instance.new("Frame")
-line.Position = UDim2.new(0, 28, 0, 176); line.Size = UDim2.new(0, 188, 0, 1)
+line.Position = UDim2.new(0, 28, 0, 152); line.Size = UDim2.new(0, 188, 0, 1)
 line.BackgroundColor3 = Color3.fromRGB(40,32,41); line.BorderSizePixel = 0; line.Parent = rightColumn
 
--- En vez de Discord: boton Website / Get Key info
-local webButton = Instance.new("TextButton")
-webButton.Position = UDim2.new(0, 28, 0, 190); webButton.Size = UDim2.new(0, 188, 0, 48)
-webButton.BackgroundColor3 = Color3.fromRGB(28,22,28); webButton.Text = ""; webButton.AutoButtonColor = false; webButton.Parent = rightColumn
-local webCorner = Instance.new("UICorner"); webCorner.Parent = webButton
-local webStroke = Instance.new("UIStroke"); webStroke.Color = Color3.fromRGB(40,32,41); webStroke.Parent = webButton
-local webTitle = Instance.new("TextLabel"); webTitle.Position = UDim2.new(0, 40, 0, 10); webTitle.Size = UDim2.new(0, 120, 0, 14); webTitle.BackgroundTransparency = 1; webTitle.Text = "Get Key - VAS A JURAR!"; webTitle.TextColor3 = Color3.fromRGB(233,229,234); webTitle.TextSize = 12; webTitle.Font = Enum.Font.GothamBold; webTitle.TextXAlignment = Enum.TextXAlignment.Left; webTitle.Parent = webButton
-local webLink = Instance.new("TextLabel"); webLink.Position = UDim2.new(0, 40, 0, 25); webLink.Size = UDim2.new(0, 132, 0, 13); webLink.BackgroundTransparency = 1; webLink.Text = "Pulsa para copiar VAS A JURAR!"; webLink.TextColor3 = Color3.fromRGB(125,115,126); webLink.TextSize = 11; webLink.Font = Enum.Font.Gotham; webLink.TextXAlignment = Enum.TextXAlignment.Left; webLink.Parent = webButton
+-- Abajo: SOLO made by billierxz, sin Discord, sin Website
+local madeButton = Instance.new("TextButton")
+madeButton.Position = UDim2.new(0, 28, 0, 166); madeButton.Size = UDim2.new(0, 188, 0, 48)
+madeButton.BackgroundColor3 = Color3.fromRGB(28,22,28); madeButton.Text = ""; madeButton.AutoButtonColor = false; madeButton.Parent = rightColumn
+local madeCorner = Instance.new("UICorner"); madeCorner.Parent = madeButton
+local madeStroke = Instance.new("UIStroke"); madeStroke.Color = Color3.fromRGB(40,32,41); madeStroke.Parent = madeButton
+local madeTitle = Instance.new("TextLabel"); madeTitle.Position = UDim2.new(0, 40, 0, 10); madeTitle.Size = UDim2.new(0, 140, 0, 14); madeTitle.BackgroundTransparency = 1; madeTitle.Text = "made by billierxz"; madeTitle.TextColor3 = Color3.fromRGB(233,229,234); madeTitle.TextSize = 12; madeTitle.Font = Enum.Font.GothamBold; madeTitle.TextXAlignment = Enum.TextXAlignment.Left; madeTitle.Parent = madeButton
+local madeSub = Instance.new("TextLabel"); madeSub.Position = UDim2.new(0, 40, 0, 25); madeSub.Size = UDim2.new(0, 140, 0, 13); madeSub.BackgroundTransparency = 1; madeSub.Text = "Bewitched"; madeSub.TextColor3 = Color3.fromRGB(125,115,126); madeSub.TextSize = 11; madeSub.Font = Enum.Font.Gotham; madeSub.TextXAlignment = Enum.TextXAlignment.Left; madeSub.Parent = madeButton
+
+-- El boton de made by no hace nada, solo es credito. Si quieres que copie algo, aqui se pone.
+-- madeButton.MouseButton1Click:Connect(function() end)
 
 local function copyGetLink()
     if type(setclipboard) == "function" then setclipboard(GET_KEY_LINK) end
-    statusLabel.Text = "VAS A JURAR! copiado! Pegalo donde te pase la key"
-    statusLabel.TextColor3 = Color3.fromRGB(150, 220, 170)
-    statusValue.Text = "VAS A JURAR!"
+    statusLabel.Text = "¡Copiado!"
+    statusLabel.TextColor3 = Color3.fromRGB(233, 229, 234)
+    statusValue.Text = "¡Copiado!"
     statusValue.TextColor3 = Color3.fromRGB(150, 220, 170)
 end
 getButton.MouseButton1Click:Connect(copyGetLink)
-webButton.MouseButton1Click:Connect(copyGetLink)
 
 local keyAccepted = false
 local function checkKey()
@@ -301,12 +396,11 @@ local function checkKey()
     if typed == CORRECT_KEY then
         keyAccepted = true
         statusLabel.Text = "Key correcta! Abriendo Bewitched..."
-        statusLabel.TextColor3 = Color3.fromRGB(150, 220, 170)
+        statusLabel.TextColor3 = Color3.fromRGB(233, 229, 234)
         statusValue.Text = "Correcta"
         statusValue.TextColor3 = Color3.fromRGB(150, 220, 170)
         -- Animacion de exito: borde verde + pop
-        local okStroke = keyBox:FindFirstChildOfClass("UIStroke")
-        if okStroke then TweenService:Create(okStroke, TweenInfo.new(0.15), {Color = Color3.fromRGB(150, 220, 170)}):Play() end
+        -- Sin brillo verde en la caja, solo el pop
         local okScale = mainFrame:FindFirstChildOfClass("UIScale")
         if not okScale then okScale = Instance.new("UIScale"); okScale.Parent = mainFrame end
         TweenService:Create(okScale, TweenInfo.new(0.15, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Scale = 1.03}):Play()
@@ -5135,4 +5229,4 @@ function openBewitchedMain()
 
     Window:LoadConfig()
 end
-print("Bewitched Key System V1.1 - by billierxz cargado. Esperando key...")
+print("Bewitched Key System V1.2 - by billierxz cargado. Esperando key...")
