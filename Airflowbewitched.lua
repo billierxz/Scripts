@@ -1,15 +1,16 @@
 
 -- ============================================================
 -- BEWITCHED BY BILLIERXZ - KEY SYSTEM + LIBRERIA AIRFLOW
--- V1 - by billierxz
+-- V1.1 - by billierxz
 -- Flujo: 1) Sale GUI de Key -> 2) Pones NUBPAYEZSCRIPT -> 3) Se destruye y abre Bewitched
 -- ============================================================
+local TweenService = game:GetService("TweenService")
 local Players = game:GetService("Players")
 local LocalPlayer = Players.LocalPlayer
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 
 local CORRECT_KEY = "NUBPAYEZSCRIPT"
-local GET_KEY_LINK = "https://tu-link-de-get-key-aqui.com" -- << CAMBIA ESTO por tu link de Linkvertise / Work.ink / tu web
+local GET_KEY_LINK = "VAS A JURAR!" -- << Esto es lo que se copia con Get Key, porque tu pasas la key
 local DISCORD_LINK = "" -- Discord quitado, dejado vacio a proposito
 
 -- ================= KEY GUI =================
@@ -153,19 +154,75 @@ statusLabel.Font = Enum.Font.Gotham
 statusLabel.TextXAlignment = Enum.TextXAlignment.Left
 statusLabel.Parent = leftColumn
 
+-- Animacion de presionar: se hunde un poquito y regresa
+local function addPressAnim(btn, normalColor, pressColor)
+    local scale = Instance.new("UIScale")
+    scale.Scale = 1
+    scale.Parent = btn
+    btn.MouseButton1Down:Connect(function()
+        TweenService:Create(btn, TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {BackgroundColor3 = pressColor}):Play()
+        TweenService:Create(scale, TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Scale = 0.96}):Play()
+    end)
+    btn.MouseButton1Up:Connect(function()
+        TweenService:Create(btn, TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {BackgroundColor3 = normalColor}):Play()
+        TweenService:Create(scale, TweenInfo.new(0.12, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Scale = 1}):Play()
+    end)
+    btn.MouseLeave:Connect(function()
+        TweenService:Create(btn, TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {BackgroundColor3 = normalColor}):Play()
+        TweenService:Create(scale, TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Scale = 1}):Play()
+    end)
+end
+
+-- Animacion de temblor para cuando la key esta mal
+local function shake(frame, originalPos)
+    -- Guarda la posicion original para regresar
+    local baseX = originalPos.X.Offset
+    local baseY = originalPos.Y.Offset
+    local baseSX = originalPos.X.Scale
+    local baseSY = originalPos.Y.Scale
+    task.spawn(function()
+        for i = 1, 6 do
+            local offset = (i % 2 == 0) and 8 or -8
+            TweenService:Create(frame, TweenInfo.new(0.04, Enum.EasingStyle.Linear), {Position = UDim2.new(baseSX, baseX + offset, baseSY, baseY)}):Play()
+            task.wait(0.05)
+        end
+        TweenService:Create(frame, TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Position = originalPos}):Play()
+        -- Flash rojo en el borde
+        local stroke = frame:FindFirstChildOfClass("UIStroke")
+        if stroke then
+            local old = stroke.Color
+            TweenService:Create(stroke, TweenInfo.new(0.1), {Color = Color3.fromRGB(240, 120, 120)}):Play()
+            task.wait(0.35)
+            TweenService:Create(stroke, TweenInfo.new(0.3), {Color = old}):Play()
+        end
+    end)
+end
+
 local function makeButton(text, y, isPrimary)
     local b = Instance.new("TextButton")
     b.Position = UDim2.new(0, 28, 0, y)
     b.Size = UDim2.new(0, 300, 0, 44)
-    b.BackgroundColor3 = isPrimary and Color3.fromRGB(235, 199, 246) or Color3.fromRGB(28, 22, 28)
+    -- Submit en BLANCO, Get Key en negro como antes
+    if isPrimary then
+        b.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+        b.TextColor3 = Color3.fromRGB(20, 16, 20)
+    else
+        b.BackgroundColor3 = Color3.fromRGB(28, 22, 28)
+        b.TextColor3 = Color3.fromRGB(233, 229, 234)
+    end
     b.Text = text
-    b.TextColor3 = isPrimary and Color3.fromRGB(20, 16, 20) or Color3.fromRGB(233, 229, 234)
     b.TextSize = 13
     b.Font = Enum.Font.GothamBold
     b.AutoButtonColor = false
     b.Parent = leftColumn
     local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, 8); c.Parent = b
     local s = Instance.new("UIStroke"); s.Color = Color3.fromRGB(40, 32, 41); s.Parent = b
+    -- Animacion de presionar para los 2 botones
+    if isPrimary then
+        addPressAnim(b, Color3.fromRGB(255, 255, 255), Color3.fromRGB(210, 210, 210))
+    else
+        addPressAnim(b, Color3.fromRGB(28, 22, 28), Color3.fromRGB(50, 40, 52))
+    end
     return b
 end
 
@@ -224,14 +281,14 @@ webButton.Position = UDim2.new(0, 28, 0, 190); webButton.Size = UDim2.new(0, 188
 webButton.BackgroundColor3 = Color3.fromRGB(28,22,28); webButton.Text = ""; webButton.AutoButtonColor = false; webButton.Parent = rightColumn
 local webCorner = Instance.new("UICorner"); webCorner.Parent = webButton
 local webStroke = Instance.new("UIStroke"); webStroke.Color = Color3.fromRGB(40,32,41); webStroke.Parent = webButton
-local webTitle = Instance.new("TextLabel"); webTitle.Position = UDim2.new(0, 40, 0, 10); webTitle.Size = UDim2.new(0, 120, 0, 14); webTitle.BackgroundTransparency = 1; webTitle.Text = "Get Key"; webTitle.TextColor3 = Color3.fromRGB(233,229,234); webTitle.TextSize = 12; webTitle.Font = Enum.Font.GothamBold; webTitle.TextXAlignment = Enum.TextXAlignment.Left; webTitle.Parent = webButton
-local webLink = Instance.new("TextLabel"); webLink.Position = UDim2.new(0, 40, 0, 25); webLink.Size = UDim2.new(0, 132, 0, 13); webLink.BackgroundTransparency = 1; webLink.Text = "Pulsa para copiar link"; webLink.TextColor3 = Color3.fromRGB(125,115,126); webLink.TextSize = 11; webLink.Font = Enum.Font.Gotham; webLink.TextXAlignment = Enum.TextXAlignment.Left; webLink.Parent = webButton
+local webTitle = Instance.new("TextLabel"); webTitle.Position = UDim2.new(0, 40, 0, 10); webTitle.Size = UDim2.new(0, 120, 0, 14); webTitle.BackgroundTransparency = 1; webTitle.Text = "Get Key - VAS A JURAR!"; webTitle.TextColor3 = Color3.fromRGB(233,229,234); webTitle.TextSize = 12; webTitle.Font = Enum.Font.GothamBold; webTitle.TextXAlignment = Enum.TextXAlignment.Left; webTitle.Parent = webButton
+local webLink = Instance.new("TextLabel"); webLink.Position = UDim2.new(0, 40, 0, 25); webLink.Size = UDim2.new(0, 132, 0, 13); webLink.BackgroundTransparency = 1; webLink.Text = "Pulsa para copiar VAS A JURAR!"; webLink.TextColor3 = Color3.fromRGB(125,115,126); webLink.TextSize = 11; webLink.Font = Enum.Font.Gotham; webLink.TextXAlignment = Enum.TextXAlignment.Left; webLink.Parent = webButton
 
 local function copyGetLink()
     if type(setclipboard) == "function" then setclipboard(GET_KEY_LINK) end
-    statusLabel.Text = "Link de Get Key copiado!"
+    statusLabel.Text = "VAS A JURAR! copiado! Pegalo donde te pase la key"
     statusLabel.TextColor3 = Color3.fromRGB(150, 220, 170)
-    statusValue.Text = "Copiado"
+    statusValue.Text = "VAS A JURAR!"
     statusValue.TextColor3 = Color3.fromRGB(150, 220, 170)
 end
 getButton.MouseButton1Click:Connect(copyGetLink)
@@ -247,7 +304,15 @@ local function checkKey()
         statusLabel.TextColor3 = Color3.fromRGB(150, 220, 170)
         statusValue.Text = "Correcta"
         statusValue.TextColor3 = Color3.fromRGB(150, 220, 170)
-        task.wait(0.4)
+        -- Animacion de exito: borde verde + pop
+        local okStroke = keyBox:FindFirstChildOfClass("UIStroke")
+        if okStroke then TweenService:Create(okStroke, TweenInfo.new(0.15), {Color = Color3.fromRGB(150, 220, 170)}):Play() end
+        local okScale = mainFrame:FindFirstChildOfClass("UIScale")
+        if not okScale then okScale = Instance.new("UIScale"); okScale.Parent = mainFrame end
+        TweenService:Create(okScale, TweenInfo.new(0.15, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Scale = 1.03}):Play()
+        task.wait(0.25)
+        TweenService:Create(okScale, TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {Scale = 0.95}):Play()
+        task.wait(0.15)
         keyGui:Destroy()
         -- aqui abajo se abre la ventana principal
         openBewitchedMain()
@@ -256,7 +321,16 @@ local function checkKey()
         statusLabel.TextColor3 = Color3.fromRGB(240, 120, 120)
         statusValue.Text = "Incorrecta"
         statusValue.TextColor3 = Color3.fromRGB(240, 120, 120)
+        -- Tiembla la caja de la key y tambien toda la ventana un poquito
+        shake(keyBox, UDim2.new(0, 28, 0, 122))
+        shake(mainFrame, UDim2.new(0.5, 0, 0.5, 0))
+        -- Borra la key
         keyBox.Text = ""
+        keyBox.PlaceholderText = "Key incorrecta, intenta de nuevo..."
+        -- Hace que el cursor vuelva a la caja para escribir rapido
+        task.delay(0.4, function()
+            pcall(function() keyBox:CaptureFocus() end)
+        end)
     end
 end
 checkButton.MouseButton1Click:Connect(checkKey)
@@ -5061,4 +5135,4 @@ function openBewitchedMain()
 
     Window:LoadConfig()
 end
-print("Bewitched Key System V1 - by billierxz cargado. Esperando key...")
+print("Bewitched Key System V1.1 - by billierxz cargado. Esperando key...")
