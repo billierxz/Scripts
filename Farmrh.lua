@@ -1,193 +1,50 @@
--- ==========================================
--- Auto Diamond Farm v1.1 BRING (by billierxz)
--- Sin TP - Trae los diamantes hacia ti + grab
--- Boton AUTO FARM -> bring todos -> rejoin -> loop
--- Loader: loadstring(game:HttpGet("https://raw.githubusercontent.com/billierxz/Scripts/main/Farmrh.lua"))()
--- ==========================================
+-- ============================================
+-- DIAMOND BRINGER - V2 MULTI TIPO (by billierxz)
+-- Puro BRING - SIN TP - Como el de antes
+-- Detecta VARIOS tipos por MeshId + Nombre
+-- Trae con CFrame + grab con firetouchinterest
+-- ============================================
 
-local Players = game:GetService("Players")
+if getgenv().DB_Conn then getgenv().DB_Conn:Disconnect() end
+if getgenv().DB_Gui then getgenv().DB_Gui:Destroy() end
+
+local Players      = game:GetService("Players")
+local RunService   = game:GetService("RunService")
+local UIS          = game:GetService("UserInputService")
 local TweenService = game:GetService("TweenService")
-local CoreGui = game:GetService("CoreGui")
-local UserInputService = game:GetService("UserInputService")
-local TeleportService = game:GetService("TeleportService")
-local HttpService = game:GetService("HttpService")
-local LocalPlayer = Players.LocalPlayer
+local LocalPlayer  = Players.LocalPlayer
 
--- // 0. URL DEL SCRIPT PARA REJOIN / AUTO-EXECUTE
-local SCRIPT_URL = "https://raw.githubusercontent.com/billierxz/Scripts/main/Farmrh.lua"
-local TARGET_PLACE_ID = 96958214162336
+getgenv().DB_Enabled = false
+getgenv().DB_Speed   = 60        -- studs/segundo - subelo si lo quieres mas rapido
+getgenv().DB_Range   = 800       -- rango de búsqueda
+getgenv().DB_GrabDist = 4        -- distancia a la que hace grab
 
--- // 1. CONFIG DIAMANTES - BRING
+-- ============================================
+-- AQUI METES LOS OTROS TIPOS DE DIAMANTE
+-- ============================================
 local DIAMOND_MESH_IDS = {
     ["rbxassetid://13119449049"] = true, -- Diamante original
-    -- ["rbxassetid://TU_NUEVO_MESHID"] = true, -- Otro tipo - quita el -- y pon el id
+    -- ["rbxassetid://TU_NUEVO_MESHID"] = true, -- Otro tipo
 }
-local DIAMOND_FOLDER = "CollectibleDiamonds"
-local BRING_SPEED = 60 -- studs/segundo, como tu script original
-local BRING_RANGE = 800 -- rango de busqueda
-local GRAB_DIST = 4 -- distancia a la que hace grab
 
-local isFarming = false
+local DIAMOND_FOLDER  = "CollectibleDiamonds"
 
--- // 2. MEMORIA (Para saber si estaba activo antes del Rejoin)
-if getgenv().DiamondFarm_Active == nil then getgenv().DiamondFarm_Active = false end
+-- ============ UTIL ============
+local function getParent()
+    local s, h = pcall(function() return gethui() end)
+    if s and h then return h end
+    return LocalPlayer:WaitForChild("PlayerGui")
+end
 
--- // 3. DISEÑO DE LA GUI (igual estilo Chest Farm)
-local bgColor = Color3.fromRGB(20, 22, 25)
-local topBarColor = Color3.fromRGB(15, 17, 20)
-local textColorBase = Color3.fromRGB(180, 180, 180)
-local textColorActive = Color3.fromRGB(255, 255, 255)
-
-if CoreGui:FindFirstChild("AutoDiamondFarm_GUI") then CoreGui.AutoDiamondFarm_GUI:Destroy() end
-
-local screenGui = Instance.new("ScreenGui")
-screenGui.Name = "AutoDiamondFarm_GUI"
-screenGui.ResetOnSpawn = false
-screenGui.Parent = CoreGui
-
-local mainFrame = Instance.new("Frame")
-mainFrame.Size = UDim2.new(0, 400, 0, 240)
-mainFrame.Position = UDim2.new(0.5, -200, 0.5, -120)
-mainFrame.BackgroundColor3 = bgColor
-mainFrame.ClipsDescendants = true
-mainFrame.Active = true
-mainFrame.Parent = screenGui
-Instance.new("UICorner", mainFrame).CornerRadius = UDim.new(0, 8)
-
-local mainStroke = Instance.new("UIStroke", mainFrame)
-mainStroke.Color = Color3.fromRGB(40, 42, 45)
-mainStroke.Thickness = 1
-
-local topBar = Instance.new("Frame")
-topBar.Size = UDim2.new(1, 0, 0, 45)
-topBar.BackgroundColor3 = topBarColor
-topBar.BorderSizePixel = 0
-topBar.Parent = mainFrame
-Instance.new("UICorner", topBar).CornerRadius = UDim.new(0, 8)
-
-local title = Instance.new("TextLabel")
-title.Size = UDim2.new(1, -100, 1, 0)
-title.Position = UDim2.new(0, 20, 0, 0)
-title.BackgroundTransparency = 1
-title.Text = "Auto Diamond Farm • by billierxz"
-title.TextColor3 = textColorActive
-title.Font = Enum.Font.GothamMedium
-title.TextSize = 15
-title.TextXAlignment = Enum.TextXAlignment.Left
-title.Parent = topBar
-
-local windowControls = Instance.new("Frame")
-windowControls.Size = UDim2.new(0, 70, 1, 0)
-windowControls.Position = UDim2.new(1, -80, 0, 0)
-windowControls.BackgroundTransparency = 1
-windowControls.Parent = topBar
-
-local minimizeBtn = Instance.new("TextButton")
-minimizeBtn.Size = UDim2.new(0, 25, 0, 25)
-minimizeBtn.Position = UDim2.new(0, 0, 0, 10)
-minimizeBtn.BackgroundTransparency = 1
-minimizeBtn.Text = "-"
-minimizeBtn.TextColor3 = textColorBase
-minimizeBtn.Font = Enum.Font.GothamMedium
-minimizeBtn.TextSize = 18
-minimizeBtn.Parent = windowControls
-
-local closeBtn = Instance.new("TextButton")
-closeBtn.Size = UDim2.new(0, 25, 0, 25)
-closeBtn.Position = UDim2.new(0, 40, 0, 10)
-closeBtn.BackgroundTransparency = 1
-closeBtn.Text = "X"
-closeBtn.TextColor3 = textColorBase
-closeBtn.Font = Enum.Font.GothamMedium
-closeBtn.TextSize = 14
-closeBtn.Parent = windowControls
-
-local contentArea = Instance.new("Frame")
-contentArea.Size = UDim2.new(1, -40, 1, -70)
-contentArea.Position = UDim2.new(0, 20, 0, 60)
-contentArea.BackgroundTransparency = 1
-contentArea.Parent = mainFrame
-
-local layout = Instance.new("UIListLayout")
-layout.SortOrder = Enum.SortOrder.LayoutOrder
-layout.Padding = UDim.new(0, 12)
-layout.Parent = contentArea
-
-local infoLbl = Instance.new("TextLabel")
-infoLbl.Size = UDim2.new(1, 0, 0, 42)
-infoLbl.BackgroundColor3 = Color3.fromRGB(45, 45, 55)
-infoLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
-infoLbl.Text = "BRING • Sin TP • Place: 96958214162336"
-infoLbl.TextSize = 13
-infoLbl.Font = Enum.Font.Gotham
-infoLbl.LayoutOrder = 1
-infoLbl.Parent = contentArea
-Instance.new("UICorner", infoLbl).CornerRadius = UDim.new(0, 6)
-
-local FarmStatus = Instance.new("TextLabel")
-FarmStatus.Size = UDim2.new(1, 0, 0, 40)
-FarmStatus.BackgroundTransparency = 1
-FarmStatus.Text = "Listo para iniciar."
-FarmStatus.TextColor3 = textColorBase
-FarmStatus.TextSize = 13
-FarmStatus.Font = Enum.Font.Gotham
-FarmStatus.TextWrapped = true
-FarmStatus.LayoutOrder = 2
-FarmStatus.Parent = contentArea
-
-local ToggleFarmBtn = Instance.new("TextButton")
-ToggleFarmBtn.Size = UDim2.new(1, 0, 0, 42)
-ToggleFarmBtn.BackgroundColor3 = Color3.fromRGB(25, 27, 30)
-ToggleFarmBtn.Text = "ACTIVAR AUTO FARM"
-ToggleFarmBtn.TextColor3 = textColorActive
-ToggleFarmBtn.Font = Enum.Font.GothamMedium
-ToggleFarmBtn.TextSize = 14
-ToggleFarmBtn.LayoutOrder = 3
-ToggleFarmBtn.Parent = contentArea
-Instance.new("UICorner", ToggleFarmBtn).CornerRadius = UDim.new(0, 6)
-local btnStroke = Instance.new("UIStroke", ToggleFarmBtn)
-btnStroke.Color = Color3.fromRGB(50, 52, 55)
-btnStroke.Transparency = 0.6
-
-local isMinimized = false
-minimizeBtn.MouseButton1Click:Connect(function()
-    isMinimized = not isMinimized
-    minimizeBtn.Text = isMinimized and "+" or "-"
-    if isMinimized then
-        contentArea.Visible = false
-        TweenService:Create(mainFrame, TweenInfo.new(0.4, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {Size = UDim2.new(0, 400, 0, 45)}):Play()
-    else
-        contentArea.Visible = true
-        TweenService:Create(mainFrame, TweenInfo.new(0.4, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {Size = UDim2.new(0, 400, 0, 240)}):Play()
-    end
-end)
-closeBtn.MouseButton1Click:Connect(function()
-    getgenv().DiamondFarm_Active = false
-    isFarming = false
-    screenGui:Destroy()
-end)
-
-local dragging, dragInput, dragStart, startPos
-topBar.InputBegan:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-        dragging = true; dragStart = input.Position; startPos = mainFrame.Position
-        input.Changed:Connect(function() if input.UserInputState == Enum.UserInputState.End then dragging = false end end)
-    end
-end)
-topBar.InputChanged:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then dragInput = input end
-end)
-UserInputService.InputChanged:Connect(function(input)
-    if input == dragInput and dragging then
-        local delta = input.Position - dragStart
-        mainFrame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
-    end
-end)
-
--- // 4. FUNCIONES DIAMANTES - BRING
 local function isDiamond(obj)
     if not obj:IsA("MeshPart") then return false end
-    if DIAMOND_MESH_IDS[obj.MeshId] then return true end
+
+    -- 1. Por MeshId
+    if DIAMOND_MESH_IDS[obj.MeshId] then
+        return true
+    end
+
+    -- 2. Por nombre: Diamond18, Diamond2, etc. - para otro tipo sin saber MeshId
     local lowerName = obj.Name:lower()
     if lowerName:find("diamond") then
         local p = obj
@@ -197,161 +54,453 @@ local function isDiamond(obj)
         end
         return true
     end
+
     return false
 end
 
-local function getCharParts()
-    return LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
-end
-
-local function scanDiamonds()
-    local found = {}
+local function findDiamonds()
+    local list = {}
     local folder = workspace:FindFirstChild(DIAMOND_FOLDER)
     local root = folder or workspace
     for _, obj in ipairs(root:GetDescendants()) do
         if isDiamond(obj) then
-            table.insert(found, { part = obj, pos = obj.Position, name = obj.Name })
+            table.insert(list, obj)
         end
     end
-    local hrp = getCharParts()
-    if hrp then
-        table.sort(found, function(a, b)
-            return (a.pos - hrp.Position).Magnitude < (b.pos - hrp.Position).Magnitude
+    return list
+end
+
+local function grabDiamond(diamond)
+    local char = LocalPlayer.Character
+    if not char then return end
+    local toucher = char:FindFirstChild("RightLowerArm") or char:FindFirstChild("HumanoidRootPart") or char:FindFirstChild("RightHand")
+    if not toucher then return end
+    if not diamond or not diamond:IsDescendantOf(workspace) then return end
+
+    pcall(function()
+        firetouchinterest(diamond, toucher, 0)
+        task.wait()
+        firetouchinterest(diamond, toucher, 1)
+    end)
+end
+
+-- ============ ANIMACIONES (igual que el ESP) ============
+local rotatingGradients = {}
+local shimmerGradients  = {}
+local pulseBoost        = 0
+
+local function attachOrbitLine(parentObj, colorSeq, thickness, baseSpeed)
+    local stroke = Instance.new("UIStroke")
+    stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+    stroke.LineJoinMode = Enum.LineJoinMode.Round
+    stroke.Color = Color3.fromRGB(255, 255, 255)
+    stroke.Thickness = thickness or 1.6
+    stroke.Parent = parentObj
+    local grad = Instance.new("UIGradient")
+    grad.Color = colorSeq
+    grad.Transparency = NumberSequence.new({
+        NumberSequenceKeypoint.new(0.00, 0.00),
+        NumberSequenceKeypoint.new(0.22, 0.15),
+        NumberSequenceKeypoint.new(0.45, 0.88),
+        NumberSequenceKeypoint.new(0.55, 0.88),
+        NumberSequenceKeypoint.new(0.78, 0.15),
+        NumberSequenceKeypoint.new(1.00, 0.00)
+    })
+    grad.Rotation = math.random(0, 360)
+    grad.Parent = stroke
+    local entry = { stroke = stroke, grad = grad, speed = baseSpeed or 140 }
+    table.insert(rotatingGradients, entry)
+    return entry
+end
+
+local function attachTextGradient(textObj, colorSeq, speed)
+    textObj.TextColor3 = Color3.fromRGB(255, 255, 255)
+    local grad = Instance.new("UIGradient")
+    grad.Color = colorSeq
+    grad.Offset = Vector2.new(-1, 0)
+    grad.Parent = textObj
+    local entry = { grad = grad, speed = speed or 0.75, phase = math.random() * math.pi * 2 }
+    table.insert(shimmerGradients, entry)
+    return entry
+end
+
+local THEMES = {
+    ON = {
+        main = Color3.fromRGB(0, 235, 165),
+        sec  = Color3.fromRGB(0, 155, 255),
+        bg   = Color3.fromRGB(16, 48, 42),
+        seq  = ColorSequence.new({
+            ColorSequenceKeypoint.new(0.0, Color3.fromRGB(0, 255, 180)),
+            ColorSequenceKeypoint.new(0.5, Color3.fromRGB(0, 170, 255)),
+            ColorSequenceKeypoint.new(1.0, Color3.fromRGB(0, 255, 180))
+        })
+    },
+    OFF = {
+        main = Color3.fromRGB(255, 65, 95),
+        sec  = Color3.fromRGB(145, 45, 255),
+        bg   = Color3.fromRGB(48, 18, 28),
+        seq  = ColorSequence.new({
+            ColorSequenceKeypoint.new(0.0, Color3.fromRGB(255, 65, 95)),
+            ColorSequenceKeypoint.new(0.5, Color3.fromRGB(150, 50, 255)),
+            ColorSequenceKeypoint.new(1.0, Color3.fromRGB(255, 65, 95))
+        })
+    },
+    SEARCH = {
+        main = Color3.fromRGB(120, 185, 255),
+        sec  = Color3.fromRGB(190, 110, 255),
+        bg   = Color3.fromRGB(22, 24, 34),
+        seq  = ColorSequence.new({
+            ColorSequenceKeypoint.new(0.0, Color3.fromRGB(110, 190, 255)),
+            ColorSequenceKeypoint.new(0.5, Color3.fromRGB(205, 115, 255)),
+            ColorSequenceKeypoint.new(1.0, Color3.fromRGB(110, 190, 255))
+        })
+    }
+}
+
+local function tweenObj(obj, info, props)
+    local t = TweenService:Create(obj, info, props)
+    t:Play()
+    return t
+end
+
+-- ============ GUI ============
+local gui = Instance.new("ScreenGui")
+gui.Name = "BillierxzDiamondGui"
+gui.ResetOnSpawn = false
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+gui.Parent = getParent()
+getgenv().DB_Gui = gui
+
+local main = Instance.new("Frame")
+main.Size = UDim2.new(0, 316, 0, 112)
+main.Position = UDim2.new(0.4, 0, 0.2, 0)
+main.BackgroundTransparency = 1
+main.BorderSizePixel = 0
+main.Active = true
+main.Parent = gui
+
+Instance.new("UICorner", main).CornerRadius = UDim.new(0, 10)
+local uiScale = Instance.new("UIScale")
+uiScale.Scale = 0.85
+uiScale.Parent = main
+tweenObj(uiScale, TweenInfo.new(0.32, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 })
+
+local mainOrbit = attachOrbitLine(main, THEMES.ON.seq, 1.8, 130)
+
+local innerCard = Instance.new("Frame")
+innerCard.Size = UDim2.new(1, 0, 1, 0)
+innerCard.BackgroundColor3 = Color3.fromRGB(12, 13, 19)
+innerCard.BorderSizePixel = 0
+innerCard.ClipsDescendants = true
+innerCard.Parent = main
+Instance.new("UICorner", innerCard).CornerRadius = UDim.new(0, 10)
+
+local mainBgGrad = Instance.new("UIGradient")
+mainBgGrad.Color = ColorSequence.new({
+    ColorSequenceKeypoint.new(0, Color3.fromRGB(22, 24, 36)),
+    ColorSequenceKeypoint.new(1, Color3.fromRGB(10, 11, 16))
+})
+mainBgGrad.Rotation = 135
+mainBgGrad.Parent = innerCard
+
+-- Header
+local header = Instance.new("Frame")
+header.Size = UDim2.new(1, 0, 0, 32)
+header.BackgroundColor3 = Color3.fromRGB(19, 21, 31)
+header.BorderSizePixel = 0
+header.Parent = innerCard
+Instance.new("UICorner", header).CornerRadius = UDim.new(0, 10)
+
+local headerBottomFill = Instance.new("Frame")
+headerBottomFill.Position = UDim2.new(0, 0, 1, -10)
+headerBottomFill.Size = UDim2.new(1, 0, 0, 10)
+headerBottomFill.BackgroundColor3 = Color3.fromRGB(19, 21, 31)
+headerBottomFill.BorderSizePixel = 0
+headerBottomFill.Parent = header
+
+local headerDivider = Instance.new("Frame")
+headerDivider.Position = UDim2.new(0, 0, 1, -1)
+headerDivider.Size = UDim2.new(1, 0, 0, 1)
+headerDivider.BackgroundColor3 = Color3.fromRGB(32, 36, 52)
+headerDivider.BorderSizePixel = 0
+headerDivider.ZIndex = 2
+headerDivider.Parent = header
+
+-- Drag
+local dragging, dragInput, dragStart, startPos
+header.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = true
+        dragStart = input.Position
+        startPos = main.Position
+        input.Changed:Connect(function()
+            if input.UserInputState == Enum.UserInputState.End then dragging = false end
         end)
     end
-    return found
-end
+end)
+header.InputChanged:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+        dragInput = input
+    end
+end)
+UIS.InputChanged:Connect(function(input)
+    if input == dragInput and dragging then
+        local delta = input.Position - dragStart
+        main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+    end
+end)
 
-local function grabDiamond(part)
-    if not part or not part.Parent then return false end
-    local char = LocalPlayer.Character
-    if not char then return false end
-    local toucher = char:FindFirstChild("RightLowerArm") or char:FindFirstChild("HumanoidRootPart") or char:FindFirstChild("RightHand")
-    if not toucher then return false end
-    pcall(function()
-        firetouchinterest(part, toucher, 0)
-        task.wait()
-        firetouchinterest(part, toucher, 1)
+local accentDot = Instance.new("Frame")
+accentDot.AnchorPoint = Vector2.new(0.5, 0.5)
+accentDot.Position = UDim2.new(0, 14, 0.5, 0)
+accentDot.Size = UDim2.new(0, 8, 0, 8)
+accentDot.BackgroundColor3 = THEMES.ON.main
+accentDot.BorderSizePixel = 0
+accentDot.ZIndex = 2
+accentDot.Parent = header
+Instance.new("UICorner", accentDot).CornerRadius = UDim.new(1, 0)
+
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, -86, 1, 0)
+title.Position = UDim2.new(0, 24, 0, 0)
+title.BackgroundTransparency = 1
+title.Text = "by billierxz • diamond bringer"
+title.Font = Enum.Font.GothamBold
+title.TextSize = 11
+title.TextXAlignment = Enum.TextXAlignment.Left
+title.ZIndex = 2
+title.Parent = header
+local titleGradEntry = attachTextGradient(title, THEMES.ON.seq, 0.85)
+
+local function createTopBtn(text, posOffset, baseColor, hoverColor, orbitSeq)
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(0, 20, 0, 18)
+    btn.Position = UDim2.new(1, posOffset, 0.5, -9)
+    btn.BackgroundColor3 = baseColor
+    btn.Text = text
+    btn.Font = Enum.Font.GothamBold
+    btn.TextSize = 11
+    btn.AutoButtonColor = false
+    btn.ZIndex = 2
+    btn.Parent = header
+    Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 5)
+    local orbit = attachOrbitLine(btn, orbitSeq, 1.2, 120)
+    attachTextGradient(btn, ColorSequence.new({
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(205, 215, 235))
+    }), 0.4)
+    btn.MouseEnter:Connect(function()
+        orbit.speed = 260
+        tweenObj(btn, TweenInfo.new(0.16), { BackgroundColor3 = hoverColor })
     end)
-    return true
+    btn.MouseLeave:Connect(function()
+        orbit.speed = 120
+        tweenObj(btn, TweenInfo.new(0.16), { BackgroundColor3 = baseColor })
+    end)
+    return btn
 end
 
--- BRING - igual que tu Diamond Bringer original, pero en loop de farm
-local function bringDiamonds(dt, diamonds, hrp)
+local btnMin = createTopBtn("-", -53, Color3.fromRGB(28, 42, 68), Color3.fromRGB(45, 75, 125), THEMES.SEARCH.seq)
+local btnX   = createTopBtn("X", -27, Color3.fromRGB(68, 24, 34), Color3.fromRGB(165, 38, 58), THEMES.OFF.seq)
+
+-- Body
+local body = Instance.new("Frame")
+body.Position = UDim2.new(0, 0, 0, 32)
+body.Size = UDim2.new(1, 0, 1, -32)
+body.BackgroundTransparency = 1
+body.Parent = innerCard
+
+-- Botón principal
+local toggleBtn = Instance.new("TextButton")
+toggleBtn.Position = UDim2.new(0, 12, 0, 8)
+toggleBtn.Size = UDim2.new(1, -24, 0, 30)
+toggleBtn.BackgroundColor3 = THEMES.OFF.bg
+toggleBtn.Text = "BRING: OFF"
+toggleBtn.Font = Enum.Font.GothamBold
+toggleBtn.TextSize = 13
+toggleBtn.AutoButtonColor = false
+toggleBtn.Parent = body
+Instance.new("UICorner", toggleBtn).CornerRadius = UDim.new(0, 6)
+
+local toggleOrbit = attachOrbitLine(toggleBtn, THEMES.OFF.seq, 1.4, 140)
+local toggleTextGrad = attachTextGradient(toggleBtn, THEMES.OFF.seq, 0.7)
+
+local toggleBar = Instance.new("Frame")
+toggleBar.AnchorPoint = Vector2.new(0.5, 1)
+toggleBar.Position = UDim2.new(0.5, 0, 1, -2)
+toggleBar.Size = UDim2.new(0.25, 0, 0, 2)
+toggleBar.BackgroundColor3 = THEMES.OFF.main
+toggleBar.BorderSizePixel = 0
+toggleBar.Parent = toggleBtn
+Instance.new("UICorner", toggleBar).CornerRadius = UDim.new(1, 0)
+
+-- Status box
+local statusBox = Instance.new("Frame")
+statusBox.Position = UDim2.new(0, 12, 0, 44)
+statusBox.Size = UDim2.new(1, -24, 0, 30)
+statusBox.BackgroundColor3 = Color3.fromRGB(17, 19, 27)
+statusBox.BorderSizePixel = 0
+statusBox.Parent = body
+Instance.new("UICorner", statusBox).CornerRadius = UDim.new(0, 6)
+local statusOrbit = attachOrbitLine(statusBox, THEMES.SEARCH.seq, 1.25, 100)
+
+local statusLbl1 = Instance.new("TextLabel")
+statusLbl1.Position = UDim2.new(0, 8, 0, 2)
+statusLbl1.Size = UDim2.new(1, -16, 0, 13)
+statusLbl1.BackgroundTransparency = 1
+statusLbl1.Text = "Diamonds: 0 • OFF"
+statusLbl1.Font = Enum.Font.Code
+statusLbl1.TextSize = 10
+statusLbl1.TextXAlignment = Enum.TextXAlignment.Left
+statusLbl1.Parent = statusBox
+
+local statusLbl2 = Instance.new("TextLabel")
+statusLbl2.Position = UDim2.new(0, 8, 0, 15)
+statusLbl2.Size = UDim2.new(1, -16, 0, 12)
+statusLbl2.BackgroundTransparency = 1
+statusLbl2.Text = "[B] toggle • [K] GUI"
+statusLbl2.Font = Enum.Font.Code
+statusLbl2.TextSize = 9
+statusLbl2.TextColor3 = Color3.fromRGB(155, 165, 190)
+statusLbl2.TextXAlignment = Enum.TextXAlignment.Left
+statusLbl2.Parent = statusBox
+
+-- ============ REFRESH VISUAL ============
+local function refreshVisualState()
+    local isOn = getgenv().DB_Enabled
+    local theme = isOn and THEMES.ON or THEMES.OFF
+    mainOrbit.grad.Color = theme.seq
+    statusOrbit.grad.Color = theme.seq
+    tweenObj(accentDot, TweenInfo.new(0.25), { BackgroundColor3 = theme.main })
+    titleGradEntry.grad.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0.0, Color3.fromRGB(255, 255, 255)),
+        ColorSequenceKeypoint.new(0.4, theme.main),
+        ColorSequenceKeypoint.new(0.75, theme.sec),
+        ColorSequenceKeypoint.new(1.0, Color3.fromRGB(255, 255, 255))
+    })
+    toggleOrbit.grad.Color = theme.seq
+    toggleOrbit.speed = isOn and 220 or 120
+    toggleBtn.Text = isOn and "BRING: ON" or "BRING: OFF"
+    tweenObj(toggleBtn, TweenInfo.new(0.2), { BackgroundColor3 = theme.bg })
+    tweenObj(toggleBar, TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+        BackgroundColor3 = theme.main,
+        Size = isOn and UDim2.new(0.65, 0, 0, 2) or UDim2.new(0.25, 0, 0, 2)
+    })
+    toggleTextGrad.grad.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0.0, Color3.fromRGB(255, 255, 255)),
+        ColorSequenceKeypoint.new(0.5, theme.main),
+        ColorSequenceKeypoint.new(1.0, Color3.fromRGB(255, 255, 255))
+    })
+end
+
+local function triggerActionPulse()
+    pulseBoost = 420
+    local theme = getgenv().DB_Enabled and THEMES.ON or THEMES.OFF
+    mainOrbit.stroke.Thickness = 2.6
+    tweenObj(mainOrbit.stroke, TweenInfo.new(0.35), { Thickness = 1.8 })
+    accentDot.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+    accentDot.Size = UDim2.new(0, 10, 0, 10)
+    tweenObj(accentDot, TweenInfo.new(0.35, Enum.EasingStyle.Back), {
+        BackgroundColor3 = theme.main, Size = UDim2.new(0, 8, 0, 8)
+    })
+end
+
+-- ============ TOGGLE ============
+toggleBtn.MouseButton1Click:Connect(function()
+    getgenv().DB_Enabled = not getgenv().DB_Enabled
+    refreshVisualState()
+    triggerActionPulse()
+end)
+
+-- ============ MIN / CLOSE ============
+local minimized = false
+btnMin.MouseButton1Click:Connect(function()
+    minimized = not minimized
+    btnMin.Text = minimized and "+" or "-"
+    body.Visible = not minimized
+    headerBottomFill.Visible = not minimized
+    headerDivider.Visible = not minimized
+    tweenObj(main, TweenInfo.new(0.25, Enum.EasingStyle.Quart), {
+        Size = UDim2.new(0, 316, 0, minimized and 32 or 112)
+    })
+end)
+
+btnX.MouseButton1Click:Connect(function()
+    if getgenv().DB_Conn then getgenv().DB_Conn:Disconnect() end
+    gui:Destroy()
+end)
+
+-- ============ TECLA B / K ============
+UIS.InputBegan:Connect(function(i, gp)
+    if gp then return end
+    if i.KeyCode == Enum.KeyCode.B then
+        getgenv().DB_Enabled = not getgenv().DB_Enabled
+        refreshVisualState()
+        triggerActionPulse()
+    elseif i.KeyCode == Enum.KeyCode.K then
+        main.Visible = not main.Visible
+    end
+end)
+
+-- ============ LOOP PRINCIPAL - SOLO BRING, SIN TP ============
+local lastCount = -1
+
+getgenv().DB_Conn = RunService.Heartbeat:Connect(function(dt)
+    -- animaciones
+    if pulseBoost > 0 then pulseBoost = math.max(0, pulseBoost - dt * 950) end
+    for _, item in ipairs(rotatingGradients) do
+        if item.grad and item.grad.Parent then
+            item.grad.Rotation = (item.grad.Rotation + (item.speed + pulseBoost) * dt) % 360
+        end
+    end
+    local now = tick()
+    for _, item in ipairs(shimmerGradients) do
+        if item.grad and item.grad.Parent then
+            local wave = math.sin(now * item.speed * 2 + item.phase) * 0.45
+            item.grad.Offset = Vector2.new(wave, 0)
+        end
+    end
+
+    if not getgenv().DB_Enabled then
+        if lastCount ~= -2 then
+            statusLbl1.Text = "Diamonds: 0 • OFF"
+            statusLbl1.TextColor3 = Color3.fromRGB(200, 205, 220)
+            lastCount = -2
+        end
+        return
+    end
+
+    local char = LocalPlayer.Character
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    if not root then return end
+
+    local diamonds = findDiamonds()
+    if #diamonds ~= lastCount then
+        statusLbl1.Text = string.format("Diamonds: %d • ON (v=%d)", #diamonds, getgenv().DB_Speed)
+        statusLbl1.TextColor3 = THEMES.ON.main
+        lastCount = #diamonds
+    end
+
+    -- SOLO BRING: mueve el DIAMANTE hacia TI, tu NO te mueves, NO hay TP
     for _, dia in ipairs(diamonds) do
-        local part = dia.part
-        if part and part:IsDescendantOf(workspace) then
-            local dist = (part.Position - hrp.Position).Magnitude
-            if dist <= BRING_RANGE then
-                if dist > GRAB_DIST then
-                    -- Lo trae hacia ti
-                    local dir = (hrp.Position - part.Position).Unit
-                    local step = math.min(BRING_SPEED * dt, dist - GRAB_DIST)
-                    local newPos = part.Position + dir * step
+        if dia:IsDescendantOf(workspace) then
+            local dist = (dia.Position - root.Position).Magnitude
+            if dist <= getgenv().DB_Range then
+                if dist > getgenv().DB_GrabDist then
+                    local dir = (root.Position - dia.Position).Unit
+                    local step = math.min(getgenv().DB_Speed * dt, dist - getgenv().DB_GrabDist)
+                    local newPos = dia.Position + dir * step
                     pcall(function()
-                        part.CFrame = CFrame.new(newPos)
+                        dia.CFrame = CFrame.new(newPos)
                     end)
                 else
-                    -- Ya está pegado a ti, haz grab
-                    grabDiamond(part)
+                    -- Ya llegó a ti, grab con firetouchinterest
+                    grabDiamond(dia)
                 end
             end
         end
     end
-end
-
--- // 5. REJOIN
-local function doRejoin()
-    FarmStatus.Text = "✅ Todos agarrados. Rejoin..."
-    FarmStatus.TextColor3 = Color3.fromRGB(0, 235, 165)
-
-    getgenv().DiamondFarm_Active = true
-
-    pcall(function()
-        queue_on_teleport([[
-            task.wait(2)
-            if getgenv().DiamondFarm_Active then
-                getgenv().NeedToStartDiamondFarm = true
-                loadstring(game:HttpGet("https://raw.githubusercontent.com/billierxz/Scripts/main/Farmrh.lua"))()
-            end
-        ]])
-    end)
-
-    task.wait(1)
-    pcall(function()
-        TeleportService:Teleport(TARGET_PLACE_ID, LocalPlayer)
-    end)
-end
-
--- // 6. BUCLE PRINCIPAL - BRING
-local function startFarmLoop()
-    task.spawn(function()
-        local emptyChecks = 0
-        local lastTime = tick()
-
-        while isFarming do
-            local char = LocalPlayer.Character
-            local hum = char and char:FindFirstChildWhichIsA("Humanoid")
-            local hrp = getCharParts()
-
-            if not char or not hum or hum.Health <= 0 or not hrp then
-                FarmStatus.Text = "☠️ Muerto. Esperando respawn..."
-                FarmStatus.TextColor3 = Color3.fromRGB(255, 50, 50)
-                task.wait(0.6)
-                lastTime = tick()
-            else
-                local now = tick()
-                local dt = math.min(now - lastTime, 0.1)
-                lastTime = now
-
-                local diamonds = scanDiamonds()
-
-                if #diamonds > 0 then
-                    emptyChecks = 0
-                    FarmStatus.Text = "💎 Bring: " .. #diamonds .. " diamantes hacia ti..."
-                    FarmStatus.TextColor3 = Color3.fromRGB(68, 206, 91)
-
-                    -- Bring en cada frame, sin TP
-                    bringDiamonds(dt, diamonds, hrp)
-                else
-                    FarmStatus.Text = "🔍 Sin diamantes... verificando (" .. (emptyChecks + 1) .. "/3)"
-                    FarmStatus.TextColor3 = Color3.fromRGB(255, 200, 0)
-
-                    emptyChecks = emptyChecks + 1
-                    task.wait(1)
-
-                    if emptyChecks >= 3 then
-                        doRejoin()
-                        break
-                    end
-                end
-            end
-            task.wait(0.05)
-        end
-    end)
-end
-
--- // 7. BOTÓN Y AUTO-START
-ToggleFarmBtn.MouseButton1Click:Connect(function()
-    isFarming = not isFarming
-    getgenv().DiamondFarm_Active = isFarming
-
-    if isFarming then
-        ToggleFarmBtn.Text = "DETENER AUTO FARM"
-        ToggleFarmBtn.BackgroundColor3 = Color3.fromRGB(200, 50, 50)
-        startFarmLoop()
-    else
-        ToggleFarmBtn.Text = "ACTIVAR AUTO FARM"
-        ToggleFarmBtn.BackgroundColor3 = Color3.fromRGB(25, 27, 30)
-        FarmStatus.Text = "Auto Farm DETENIDO."
-        FarmStatus.TextColor3 = textColorBase
-    end
 end)
 
--- AUTO INICIAR (Se ejecuta al cargar el script en el nuevo server)
-task.spawn(function()
-    task.wait(2)
-    if getgenv().DiamondFarm_Active == true then
-        ToggleFarmBtn:Fire("MouseButton1Click")
-    end
-end)
+refreshVisualState()
+print("[DiamondBringer] Listo. BRING SIN TP. [B] toggle, [K] GUI.")
