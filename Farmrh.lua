@@ -1,7 +1,7 @@
 -- ==========================================
--- Auto Diamond Farm v1.0 (by billierxz)
--- Como Auto Chest Farm v26.0 pero para diamantes
--- Boton AUTO FARM -> agarra todos -> rejoin -> loop
+-- Auto Diamond Farm v1.1 BRING (by billierxz)
+-- Sin TP - Trae los diamantes hacia ti + grab
+-- Boton AUTO FARM -> bring todos -> rejoin -> loop
 -- Loader: loadstring(game:HttpGet("https://raw.githubusercontent.com/billierxz/Scripts/main/Farmrh.lua"))()
 -- ==========================================
 
@@ -17,13 +17,15 @@ local LocalPlayer = Players.LocalPlayer
 local SCRIPT_URL = "https://raw.githubusercontent.com/billierxz/Scripts/main/Farmrh.lua"
 local TARGET_PLACE_ID = 96958214162336
 
--- // 1. CONFIG DIAMANTES
--- Mete aqui los MeshId de los otros tipos de diamante
+-- // 1. CONFIG DIAMANTES - BRING
 local DIAMOND_MESH_IDS = {
     ["rbxassetid://13119449049"] = true, -- Diamante original
     -- ["rbxassetid://TU_NUEVO_MESHID"] = true, -- Otro tipo - quita el -- y pon el id
 }
 local DIAMOND_FOLDER = "CollectibleDiamonds"
+local BRING_SPEED = 60 -- studs/segundo, como tu script original
+local BRING_RANGE = 800 -- rango de busqueda
+local GRAB_DIST = 4 -- distancia a la que hace grab
 
 local isFarming = false
 
@@ -115,7 +117,7 @@ local infoLbl = Instance.new("TextLabel")
 infoLbl.Size = UDim2.new(1, 0, 0, 42)
 infoLbl.BackgroundColor3 = Color3.fromRGB(45, 45, 55)
 infoLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
-infoLbl.Text = "Place: 96958214162336 • Rejoin en loop"
+infoLbl.Text = "BRING • Sin TP • Place: 96958214162336"
 infoLbl.TextSize = 13
 infoLbl.Font = Enum.Font.Gotham
 infoLbl.LayoutOrder = 1
@@ -182,7 +184,7 @@ UserInputService.InputChanged:Connect(function(input)
     end
 end)
 
--- // 4. FUNCIONES DIAMANTES
+-- // 4. FUNCIONES DIAMANTES - BRING
 local function isDiamond(obj)
     if not obj:IsA("MeshPart") then return false end
     if DIAMOND_MESH_IDS[obj.MeshId] then return true end
@@ -220,33 +222,42 @@ local function scanDiamonds()
     return found
 end
 
-local function tpToDiamond(data)
-    local hrp = getCharParts()
-    if not hrp or not data or not data.part or not data.part.Parent then return false end
-    local part = data.part
-    local targetCF = CFrame.new(part.Position + Vector3.new(0, 3, 0))
+local function grabDiamond(part)
+    if not part or not part.Parent then return false end
+    local char = LocalPlayer.Character
+    if not char then return false end
+    local toucher = char:FindFirstChild("RightLowerArm") or char:FindFirstChild("HumanoidRootPart") or char:FindFirstChild("RightHand")
+    if not toucher then return false end
     pcall(function()
-        hrp.AssemblyLinearVelocity = Vector3.zero
-        hrp.AssemblyAngularVelocity = Vector3.zero
-        LocalPlayer.Character:PivotTo(targetCF)
+        firetouchinterest(part, toucher, 0)
+        task.wait()
+        firetouchinterest(part, toucher, 1)
     end)
     return true
 end
 
-local function grabDiamond(data)
-    if not data or not data.part or not data.part.Parent then return false end
-    local char = LocalPlayer.Character
-    if not char then return false end
-    -- Como tu Larp Spy: RightLowerArm
-    local toucher = char:FindFirstChild("RightLowerArm") or char:FindFirstChild("HumanoidRootPart") or char:FindFirstChild("RightHand")
-    if not toucher then return false end
-
-    local ok = pcall(function()
-        firetouchinterest(data.part, toucher, 0)
-        task.wait()
-        firetouchinterest(data.part, toucher, 1)
-    end)
-    return ok
+-- BRING - igual que tu Diamond Bringer original, pero en loop de farm
+local function bringDiamonds(dt, diamonds, hrp)
+    for _, dia in ipairs(diamonds) do
+        local part = dia.part
+        if part and part:IsDescendantOf(workspace) then
+            local dist = (part.Position - hrp.Position).Magnitude
+            if dist <= BRING_RANGE then
+                if dist > GRAB_DIST then
+                    -- Lo trae hacia ti
+                    local dir = (hrp.Position - part.Position).Unit
+                    local step = math.min(BRING_SPEED * dt, dist - GRAB_DIST)
+                    local newPos = part.Position + dir * step
+                    pcall(function()
+                        part.CFrame = CFrame.new(newPos)
+                    end)
+                else
+                    -- Ya está pegado a ti, haz grab
+                    grabDiamond(part)
+                end
+            end
+        end
+    end
 end
 
 -- // 5. REJOIN
@@ -272,40 +283,36 @@ local function doRejoin()
     end)
 end
 
--- // 6. BUCLE PRINCIPAL
+-- // 6. BUCLE PRINCIPAL - BRING
 local function startFarmLoop()
     task.spawn(function()
         local emptyChecks = 0
+        local lastTime = tick()
 
         while isFarming do
             local char = LocalPlayer.Character
             local hum = char and char:FindFirstChildWhichIsA("Humanoid")
+            local hrp = getCharParts()
 
-            if not char or not hum or hum.Health <= 0 then
+            if not char or not hum or hum.Health <= 0 or not hrp then
                 FarmStatus.Text = "☠️ Muerto. Esperando respawn..."
                 FarmStatus.TextColor3 = Color3.fromRGB(255, 50, 50)
                 task.wait(0.6)
+                lastTime = tick()
             else
+                local now = tick()
+                local dt = math.min(now - lastTime, 0.1)
+                lastTime = now
+
                 local diamonds = scanDiamonds()
 
                 if #diamonds > 0 then
                     emptyChecks = 0
+                    FarmStatus.Text = "💎 Bring: " .. #diamonds .. " diamantes hacia ti..."
+                    FarmStatus.TextColor3 = Color3.fromRGB(68, 206, 91)
 
-                    for i, dia in ipairs(diamonds) do
-                        if not isFarming then break end
-                        if dia.part and dia.part.Parent then
-                            FarmStatus.Text = "💎 Agarrando " .. i .. "/" .. #diamonds .. " • " .. dia.name
-                            FarmStatus.TextColor3 = Color3.fromRGB(68, 206, 91)
-
-                            if tpToDiamond(dia) then
-                                task.wait(0.12)
-                                grabDiamond(dia)
-                                task.wait(0.05)
-                                grabDiamond(dia)
-                                task.wait(0.12)
-                            end
-                        end
-                    end
+                    -- Bring en cada frame, sin TP
+                    bringDiamonds(dt, diamonds, hrp)
                 else
                     FarmStatus.Text = "🔍 Sin diamantes... verificando (" .. (emptyChecks + 1) .. "/3)"
                     FarmStatus.TextColor3 = Color3.fromRGB(255, 200, 0)
@@ -319,7 +326,7 @@ local function startFarmLoop()
                     end
                 end
             end
-            task.wait(0.1)
+            task.wait(0.05)
         end
     end)
 end
