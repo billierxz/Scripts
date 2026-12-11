@@ -2,6 +2,7 @@
 -- Auto Diamond Farm v1.0 (by billierxz)
 -- Como Auto Chest Farm v26.0 pero para diamantes
 -- Boton AUTO FARM -> agarra todos -> rejoin -> loop
+-- Loader: loadstring(game:HttpGet("https://raw.githubusercontent.com/billierxz/Scripts/main/Farmrh.lua"))()
 -- ==========================================
 
 local Players = game:GetService("Players")
@@ -13,8 +14,7 @@ local HttpService = game:GetService("HttpService")
 local LocalPlayer = Players.LocalPlayer
 
 -- // 0. URL DEL SCRIPT PARA REJOIN / AUTO-EXECUTE
--- CAMBIA ESTA URL POR LA TUYA REAL
-local SCRIPT_URL = "https://raw.githubusercontent.com/billierxz/Bewitched-/main/DiamondFarm.lua"
+local SCRIPT_URL = "https://raw.githubusercontent.com/billierxz/Scripts/main/Farmrh.lua"
 local TARGET_PLACE_ID = 96958214162336
 
 -- // 1. CONFIG DIAMANTES
@@ -33,7 +33,6 @@ if getgenv().DiamondFarm_Active == nil then getgenv().DiamondFarm_Active = false
 -- // 3. DISEÑO DE LA GUI (igual estilo Chest Farm)
 local bgColor = Color3.fromRGB(20, 22, 25)
 local topBarColor = Color3.fromRGB(15, 17, 20)
-local accentColor = Color3.fromRGB(0, 235, 165)
 local textColorBase = Color3.fromRGB(180, 180, 180)
 local textColorActive = Color3.fromRGB(255, 255, 255)
 
@@ -250,27 +249,24 @@ local function grabDiamond(data)
     return ok
 end
 
--- // 5. REJOIN / SERVER HOP
+-- // 5. REJOIN
 local function doRejoin()
     FarmStatus.Text = "✅ Todos agarrados. Rejoin..."
     FarmStatus.TextColor3 = Color3.fromRGB(0, 235, 165)
 
-    -- Guardamos que estaba activo
     getgenv().DiamondFarm_Active = true
 
-    -- Esto es lo que hace que vuelva a ejecutarse al entrar
     pcall(function()
         queue_on_teleport([[
             task.wait(2)
             if getgenv().DiamondFarm_Active then
                 getgenv().NeedToStartDiamondFarm = true
-                loadstring(game:HttpGet("]] .. SCRIPT_URL .. [[") )()
+                loadstring(game:HttpGet("https://raw.githubusercontent.com/billierxz/Scripts/main/Farmrh.lua"))()
             end
         ]])
     end)
 
     task.wait(1)
-    -- Rejoin al mismo PlaceId que me diste
     pcall(function()
         TeleportService:Teleport(TARGET_PLACE_ID, LocalPlayer)
     end)
@@ -280,13 +276,11 @@ end
 local function startFarmLoop()
     task.spawn(function()
         local emptyChecks = 0
-        local lastCount = -1
 
         while isFarming do
             local char = LocalPlayer.Character
             local hum = char and char:FindFirstChildWhichIsA("Humanoid")
 
-            -- Si está muerto, espera a respawn
             if not char or not hum or hum.Health <= 0 then
                 FarmStatus.Text = "☠️ Muerto. Esperando respawn..."
                 FarmStatus.TextColor3 = Color3.fromRGB(255, 50, 50)
@@ -296,18 +290,15 @@ local function startFarmLoop()
 
                 if #diamonds > 0 then
                     emptyChecks = 0
-                    lastCount = #diamonds
 
                     for i, dia in ipairs(diamonds) do
                         if not isFarming then break end
-                        -- Si ya desapareció (otro lo agarró o ya lo agarramos) saltar
                         if dia.part and dia.part.Parent then
                             FarmStatus.Text = "💎 Agarrando " .. i .. "/" .. #diamonds .. " • " .. dia.name
                             FarmStatus.TextColor3 = Color3.fromRGB(68, 206, 91)
 
                             if tpToDiamond(dia) then
                                 task.wait(0.12)
-                                -- Grab varias veces para asegurar como en tu ejemplo
                                 grabDiamond(dia)
                                 task.wait(0.05)
                                 grabDiamond(dia)
@@ -316,14 +307,12 @@ local function startFarmLoop()
                         end
                     end
                 else
-                    -- No hay diamantes
                     FarmStatus.Text = "🔍 Sin diamantes... verificando (" .. (emptyChecks + 1) .. "/3)"
                     FarmStatus.TextColor3 = Color3.fromRGB(255, 200, 0)
 
                     emptyChecks = emptyChecks + 1
                     task.wait(1)
 
-                    -- 3 chequeos seguidos sin diamantes = ya agarramos todos = rejoin
                     if emptyChecks >= 3 then
                         doRejoin()
                         break
