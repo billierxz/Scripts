@@ -23,7 +23,7 @@ getgenv().DB_GrabDist = 4
 getgenv().DB_AutoRejoin = true -- true = rejoin solo al kick, false = solo con boton
 getgenv().DB_Rejoining = false
 
-local SCRIPT_URL = "https://pastefy.app/BitpqUiL/raw"
+local SCRIPT_URL = "https://raw.githubusercontent.com/billierxz/Scripts/main/Farmrh.lua"
 local QUEUE_FUNC = queue_on_teleport or (syn and syn.queue_on_teleport) or (fluxus and fluxus.queue_on_teleport) or getgenv().queue_on_teleport
 
 -- ============================================
