@@ -1,8 +1,8 @@
 -- ============================================
--- DIAMOND BRINGER - V2 MULTI TIPO (by billierxz)
--- Puro BRING - SIN TP - Como el de antes
--- Detecta VARIOS tipos por MeshId + Nombre
--- Trae con CFrame + grab con firetouchinterest
+-- DIAMOND BRINGER - V3 AUTO-REJOIN PRIVADO (by billierxz)
+-- Detecta VARIOS tipos de diamonds por MeshId + Nombre
+-- Recoge con firetouchinterest (como Larp Spy)
+-- Auto-Rejoin al MISMO privado con JobId + Auto-ON
 -- ============================================
 
 if getgenv().DB_Conn then getgenv().DB_Conn:Disconnect() end
@@ -12,22 +12,81 @@ local Players      = game:GetService("Players")
 local RunService   = game:GetService("RunService")
 local UIS          = game:GetService("UserInputService")
 local TweenService = game:GetService("TweenService")
+local TeleportService = game:GetService("TeleportService")
+local GuiService   = game:GetService("GuiService")
 local LocalPlayer  = Players.LocalPlayer
 
-getgenv().DB_Enabled = false
-getgenv().DB_Speed   = 60        -- studs/segundo - subelo si lo quieres mas rapido
-getgenv().DB_Range   = 800       -- rango de búsqueda
-getgenv().DB_GrabDist = 4        -- distancia a la que hace grab
+getgenv().DB_Enabled = true -- AUTO-ON al entrar
+getgenv().DB_Speed   = 60
+getgenv().DB_Range   = 800
+getgenv().DB_GrabDist = 4
+getgenv().DB_AutoRejoin = true -- true = rejoin solo al kick, false = solo con boton
+getgenv().DB_Rejoining = false
+
+local SCRIPT_URL = "https://pastefy.app/BitpqUiL/raw"
+local QUEUE_FUNC = queue_on_teleport or (syn and syn.queue_on_teleport) or (fluxus and fluxus.queue_on_teleport) or getgenv().queue_on_teleport
 
 -- ============================================
 -- AQUI METES LOS OTROS TIPOS DE DIAMANTE
 -- ============================================
 local DIAMOND_MESH_IDS = {
-    ["rbxassetid://13119449049"] = true, -- Diamante original
-    -- ["rbxassetid://TU_NUEVO_MESHID"] = true, -- Otro tipo
+    ["rbxassetid://13119449049"] = true, -- Diamante viejo / original
+    -- ["rbxassetid://TU_NUEVO_MESHID"] = true,
 }
 
 local DIAMOND_FOLDER  = "CollectibleDiamonds"
+
+-- ============ AUTO REJOIN ============
+local function doRejoin()
+    if getgenv().DB_Rejoining then return end
+    getgenv().DB_Rejoining = true
+    print("[DiamondBringer] Rejoin al mismo privado... JobId:", game.JobId)
+    -- Que al volver se ejecute solo otra vez
+    if QUEUE_FUNC then
+        pcall(function()
+            QUEUE_FUNC('loadstring(game:HttpGet("'..SCRIPT_URL..'"))()')
+        end)
+    end
+    task.wait(0.5)
+    -- Teleport al MISMO servidor privado donde estabas
+    local ok, err = pcall(function()
+        TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, {LocalPlayer})
+    end)
+    if not ok then
+        print("[DiamondBringer] Fallo rejoin con JobId, intento normal:", err)
+        pcall(function()
+            TeleportService:Teleport(game.PlaceId, LocalPlayer)
+        end)
+    end
+    task.wait(2)
+    getgenv().DB_Rejoining = false
+end
+getgenv().DB_DoRejoin = doRejoin
+
+-- Detecta cuando te kickean / te saca por error
+pcall(function()
+    GuiService.ErrorMessageChanged:Connect(function(msg)
+        if not getgenv().DB_AutoRejoin then return end
+        if getgenv().DB_Rejoining then return end
+        local m = tostring(msg):lower()
+        -- Solo si es kick / desconexion, no si es otro error chiquito
+        if m:find("kicked") or m:find("disconnected") or m:find("desconectado") or m:find("lost connection") or m:find("connection lost") or m:find("you have been") or m:find("reconnect") or m:find("error code") then
+            print("[DiamondBringer] Detectado kick/error, rejoin en 2s:", msg)
+            task.wait(2)
+            doRejoin()
+        end
+    end)
+end)
+
+-- Si el juego te saca y no te deja ver el error, este tambien ayuda
+LocalPlayer.OnTeleport:Connect(function(state)
+    if state == Enum.TeleportState.Failed then
+        if getgenv().DB_AutoRejoin and not getgenv().DB_Rejoining then
+            task.wait(2)
+            doRejoin()
+        end
+    end
+end)
 
 -- ============ UTIL ============
 local function getParent()
@@ -36,15 +95,20 @@ local function getParent()
     return LocalPlayer:WaitForChild("PlayerGui")
 end
 
+local function getnil(name, class)
+    for _, v in getnilinstances() do
+        if v.Name == name and v.ClassName == class then
+            return v
+        end
+    end
+    return nil
+end
+
 local function isDiamond(obj)
     if not obj:IsA("MeshPart") then return false end
-
-    -- 1. Por MeshId
     if DIAMOND_MESH_IDS[obj.MeshId] then
         return true
     end
-
-    -- 2. Por nombre: Diamond18, Diamond2, etc. - para otro tipo sin saber MeshId
     local lowerName = obj.Name:lower()
     if lowerName:find("diamond") then
         local p = obj
@@ -54,7 +118,6 @@ local function isDiamond(obj)
         end
         return true
     end
-
     return false
 end
 
@@ -70,13 +133,12 @@ local function findDiamonds()
     return list
 end
 
-local function grabDiamond(diamond)
+local function collectDiamond(diamond)
     local char = LocalPlayer.Character
     if not char then return end
     local toucher = char:FindFirstChild("RightLowerArm") or char:FindFirstChild("HumanoidRootPart") or char:FindFirstChild("RightHand")
     if not toucher then return end
     if not diamond or not diamond:IsDescendantOf(workspace) then return end
-
     pcall(function()
         firetouchinterest(diamond, toucher, 0)
         task.wait()
@@ -172,7 +234,7 @@ gui.Parent = getParent()
 getgenv().DB_Gui = gui
 
 local main = Instance.new("Frame")
-main.Size = UDim2.new(0, 316, 0, 112)
+main.Size = UDim2.new(0, 316, 0, 148)
 main.Position = UDim2.new(0.4, 0, 0.2, 0)
 main.BackgroundTransparency = 1
 main.BorderSizePixel = 0
@@ -334,9 +396,27 @@ toggleBar.BorderSizePixel = 0
 toggleBar.Parent = toggleBtn
 Instance.new("UICorner", toggleBar).CornerRadius = UDim.new(1, 0)
 
+-- Boton REJOIN
+local rejoinBtn = Instance.new("TextButton")
+rejoinBtn.Position = UDim2.new(0, 12, 0, 44)
+rejoinBtn.Size = UDim2.new(1, -24, 0, 30)
+rejoinBtn.BackgroundColor3 = Color3.fromRGB(22, 24, 34)
+rejoinBtn.Text = "REJOIN MISMO PRIVADO"
+rejoinBtn.Font = Enum.Font.GothamBold
+rejoinBtn.TextSize = 12
+rejoinBtn.AutoButtonColor = false
+rejoinBtn.Parent = body
+Instance.new("UICorner", rejoinBtn).CornerRadius = UDim.new(0, 6)
+local rejoinOrbit = attachOrbitLine(rejoinBtn, THEMES.SEARCH.seq, 1.4, 140)
+attachTextGradient(rejoinBtn, THEMES.SEARCH.seq, 0.7)
+rejoinBtn.MouseButton1Click:Connect(function()
+    rejoinBtn.Text = "REJOIN..."
+    doRejoin()
+end)
+
 -- Status box
 local statusBox = Instance.new("Frame")
-statusBox.Position = UDim2.new(0, 12, 0, 44)
+statusBox.Position = UDim2.new(0, 12, 0, 80)
 statusBox.Size = UDim2.new(1, -24, 0, 30)
 statusBox.BackgroundColor3 = Color3.fromRGB(17, 19, 27)
 statusBox.BorderSizePixel = 0
@@ -358,7 +438,7 @@ local statusLbl2 = Instance.new("TextLabel")
 statusLbl2.Position = UDim2.new(0, 8, 0, 15)
 statusLbl2.Size = UDim2.new(1, -16, 0, 12)
 statusLbl2.BackgroundTransparency = 1
-statusLbl2.Text = "[B] toggle • [K] GUI"
+statusLbl2.Text = "[B] toggle • [K] GUI • Auto-Rejoin ON"
 statusLbl2.Font = Enum.Font.Code
 statusLbl2.TextSize = 9
 statusLbl2.TextColor3 = Color3.fromRGB(155, 165, 190)
@@ -421,7 +501,7 @@ btnMin.MouseButton1Click:Connect(function()
     headerBottomFill.Visible = not minimized
     headerDivider.Visible = not minimized
     tweenObj(main, TweenInfo.new(0.25, Enum.EasingStyle.Quart), {
-        Size = UDim2.new(0, 316, 0, minimized and 32 or 112)
+        Size = UDim2.new(0, 316, 0, minimized and 32 or 148)
     })
 end)
 
@@ -442,11 +522,11 @@ UIS.InputBegan:Connect(function(i, gp)
     end
 end)
 
--- ============ LOOP PRINCIPAL - SOLO BRING, SIN TP ============
+-- ============ LOOP PRINCIPAL ============
 local lastCount = -1
+local lastCollect = 0
 
 getgenv().DB_Conn = RunService.Heartbeat:Connect(function(dt)
-    -- animaciones
     if pulseBoost > 0 then pulseBoost = math.max(0, pulseBoost - dt * 950) end
     for _, item in ipairs(rotatingGradients) do
         if item.grad and item.grad.Parent then
@@ -476,31 +556,23 @@ getgenv().DB_Conn = RunService.Heartbeat:Connect(function(dt)
 
     local diamonds = findDiamonds()
     if #diamonds ~= lastCount then
-        statusLbl1.Text = string.format("Diamonds: %d • ON (v=%d)", #diamonds, getgenv().DB_Speed)
+        statusLbl1.Text = string.format("Diamonds: %d • ON", #diamonds)
         statusLbl1.TextColor3 = THEMES.ON.main
         lastCount = #diamonds
     end
 
-    -- SOLO BRING: mueve el DIAMANTE hacia TI, tu NO te mueves, NO hay TP
+    if tick() - lastCollect < 0.15 then return end
+    lastCollect = tick()
+
     for _, dia in ipairs(diamonds) do
         if dia:IsDescendantOf(workspace) then
             local dist = (dia.Position - root.Position).Magnitude
             if dist <= getgenv().DB_Range then
-                if dist > getgenv().DB_GrabDist then
-                    local dir = (root.Position - dia.Position).Unit
-                    local step = math.min(getgenv().DB_Speed * dt, dist - getgenv().DB_GrabDist)
-                    local newPos = dia.Position + dir * step
-                    pcall(function()
-                        dia.CFrame = CFrame.new(newPos)
-                    end)
-                else
-                    -- Ya llegó a ti, grab con firetouchinterest
-                    grabDiamond(dia)
-                end
+                collectDiamond(dia)
             end
         end
     end
 end)
 
 refreshVisualState()
-print("[DiamondBringer] Listo. BRING SIN TP. [B] toggle, [K] GUI.")
+print("[DiamondBringer V3] Listo. Auto-ON + Auto-Rejoin mismo privado. [B] toggle, [K] GUI.")
