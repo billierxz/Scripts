@@ -1,9 +1,6 @@
 -- ============================================
--- DIAMOND BRINGER - V4 AUTO FARM LOOP (by billierxz)
--- Detecta VARIOS tipos de diamonds por MeshId + Nombre
--- Recoge con firetouchinterest (como Larp Spy)
--- Auto-Rejoin al MISMO privado con JobId + Auto-ON
--- Auto-Farm: cuando ya no hay diamonds -> rejoin -> loop
+-- DIAMOND BRINGER - V5 AUTO FARM LOOP (by billierxz)
+-- Version: V5
 -- ============================================
 
 if getgenv().DB_Conn then getgenv().DB_Conn:Disconnect() end
@@ -17,40 +14,37 @@ local TeleportService = game:GetService("TeleportService")
 local GuiService   = game:GetService("GuiService")
 local LocalPlayer  = Players.LocalPlayer
 
-getgenv().DB_Enabled = true -- AUTO-ON al entrar
-getgenv().DB_AutoFarm = true -- AUTO FARM ON al entrar, apágalo para que no haga loop
+local VERSION = "V5"
+
+getgenv().DB_Enabled = true
+getgenv().DB_AutoFarm = true
 getgenv().DB_Speed   = 60
 getgenv().DB_Range   = 800
 getgenv().DB_GrabDist = 4
-getgenv().DB_AutoRejoin = true -- true = rejoin solo al kick, false = solo con boton
+getgenv().DB_AutoRejoin = true
 getgenv().DB_Rejoining = false
-
--- Tiempo que espera sin diamantes antes de hacer rejoin, para no hacer rejoin por lag de carga
-getgenv().DB_EmptyWait = 5
--- Tiempo de gracia al entrar, para que carguen los diamantes y no haga rejoin instantaneo
-getgenv().DB_StartTime = tick()
-getgenv().DB_GraceTime = 10
+getgenv().DB_Collected = 0
+getgenv().DB_LastCount = -1
+getgenv().DB_LastCountTime = tick()
 getgenv().DB_EmptySince = nil
-getgenv().DB_SeenDiamonds = false
+getgenv().DB_StartTime = tick()
+getgenv().DB_GraceTime = 6
+getgenv().DB_EmptyWait = 3
 
 local SCRIPT_URL = "https://raw.githubusercontent.com/billierxz/Scripts/main/Farmrh.lua"
 local QUEUE_FUNC = queue_on_teleport or (syn and syn.queue_on_teleport) or (fluxus and fluxus.queue_on_teleport) or getgenv().queue_on_teleport
 
--- ============================================
--- AQUI METES LOS OTROS TIPOS DE DIAMANTE
--- ============================================
 local DIAMOND_MESH_IDS = {
-    ["rbxassetid://13119449049"] = true, -- Diamante viejo / original
+    ["rbxassetid://13119449049"] = true,
     -- ["rbxassetid://TU_NUEVO_MESHID"] = true,
 }
-
 local DIAMOND_FOLDER  = "CollectibleDiamonds"
 
 -- ============ AUTO REJOIN ============
 local function doRejoin(reason)
     if getgenv().DB_Rejoining then return end
     getgenv().DB_Rejoining = true
-    print("[DiamondBringer] Rejoin al mismo privado... Motivo:", reason or "manual", "JobId:", game.JobId)
+    print("[DiamondBringer "..VERSION.."] Rejoin... Motivo:", reason or "manual", "Agarrados:", getgenv().DB_Collected, "JobId:", game.JobId)
     if QUEUE_FUNC then
         pcall(function()
             QUEUE_FUNC('loadstring(game:HttpGet("'..SCRIPT_URL..'"))()')
@@ -61,24 +55,19 @@ local function doRejoin(reason)
         TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, {LocalPlayer})
     end)
     if not ok then
-        print("[DiamondBringer] Fallo rejoin con JobId, intento normal:", err)
-        pcall(function()
-            TeleportService:Teleport(game.PlaceId, LocalPlayer)
-        end)
+        pcall(function() TeleportService:Teleport(game.PlaceId, LocalPlayer) end)
     end
     task.wait(2)
     getgenv().DB_Rejoining = false
 end
 getgenv().DB_DoRejoin = doRejoin
 
--- Detecta cuando te kickean / te saca por error
 pcall(function()
     GuiService.ErrorMessageChanged:Connect(function(msg)
         if not getgenv().DB_AutoRejoin then return end
         if getgenv().DB_Rejoining then return end
         local m = tostring(msg):lower()
         if m:find("kicked") or m:find("disconnected") or m:find("desconectado") or m:find("lost connection") or m:find("connection lost") or m:find("you have been") or m:find("reconnect") or m:find("error code") then
-            print("[DiamondBringer] Detectado kick/error, rejoin en 2s:", msg)
             task.wait(2)
             doRejoin("kick")
         end
@@ -101,20 +90,11 @@ local function getParent()
     return LocalPlayer:WaitForChild("PlayerGui")
 end
 
-local function getnil(name, class)
-    for _, v in getnilinstances() do
-        if v.Name == name and v.ClassName == class then
-            return v
-        end
-    end
-    return nil
-end
-
 local function isDiamond(obj)
     if not obj:IsA("MeshPart") then return false end
-    if DIAMOND_MESH_IDS[obj.MeshId] then
-        return true
-    end
+    -- Si ya es invisible / agarrado, no lo cuentes
+    if obj.Transparency >= 1 then return false end
+    if DIAMOND_MESH_IDS[obj.MeshId] then return true end
     local lowerName = obj.Name:lower()
     if lowerName:find("diamond") then
         local p = obj
@@ -149,6 +129,7 @@ local function collectDiamond(diamond)
         firetouchinterest(diamond, toucher, 0)
         task.wait()
         firetouchinterest(diamond, toucher, 1)
+        getgenv().DB_Collected = getgenv().DB_Collected + 1
     end)
 end
 
@@ -328,11 +309,12 @@ accentDot.ZIndex = 2
 accentDot.Parent = header
 Instance.new("UICorner", accentDot).CornerRadius = UDim.new(1, 0)
 
+-- TITULO CON VERSION - AQUI VES SI ESTAN LOS CAMBIOS
 local title = Instance.new("TextLabel")
 title.Size = UDim2.new(1, -86, 1, 0)
 title.Position = UDim2.new(0, 24, 0, 0)
 title.BackgroundTransparency = 1
-title.Text = "by billierxz • diamond bringer"
+title.Text = "by billierxz • diamond bringer " .. VERSION
 title.Font = Enum.Font.GothamBold
 title.TextSize = 11
 title.TextXAlignment = Enum.TextXAlignment.Left
@@ -378,7 +360,7 @@ body.Size = UDim2.new(1, 0, 1, -32)
 body.BackgroundTransparency = 1
 body.Parent = innerCard
 
--- Botón principal BRING
+-- 1. BRING
 local toggleBtn = Instance.new("TextButton")
 toggleBtn.Position = UDim2.new(0, 12, 0, 8)
 toggleBtn.Size = UDim2.new(1, -24, 0, 30)
@@ -389,10 +371,8 @@ toggleBtn.TextSize = 13
 toggleBtn.AutoButtonColor = false
 toggleBtn.Parent = body
 Instance.new("UICorner", toggleBtn).CornerRadius = UDim.new(0, 6)
-
 local toggleOrbit = attachOrbitLine(toggleBtn, THEMES.OFF.seq, 1.4, 140)
 local toggleTextGrad = attachTextGradient(toggleBtn, THEMES.OFF.seq, 0.7)
-
 local toggleBar = Instance.new("Frame")
 toggleBar.AnchorPoint = Vector2.new(0.5, 1)
 toggleBar.Position = UDim2.new(0.5, 0, 1, -2)
@@ -402,7 +382,7 @@ toggleBar.BorderSizePixel = 0
 toggleBar.Parent = toggleBtn
 Instance.new("UICorner", toggleBar).CornerRadius = UDim.new(1, 0)
 
--- Boton AUTO FARM - NUEVO
+-- 2. AUTO FARM - BOTON NUEVO, SEPARADO Y GRANDE
 local autoFarmBtn = Instance.new("TextButton")
 autoFarmBtn.Position = UDim2.new(0, 12, 0, 44)
 autoFarmBtn.Size = UDim2.new(1, -24, 0, 30)
@@ -424,7 +404,7 @@ autoFarmBar.BorderSizePixel = 0
 autoFarmBar.Parent = autoFarmBtn
 Instance.new("UICorner", autoFarmBar).CornerRadius = UDim.new(1, 0)
 
--- Boton REJOIN
+-- 3. REJOIN
 local rejoinBtn = Instance.new("TextButton")
 rejoinBtn.Position = UDim2.new(0, 12, 0, 80)
 rejoinBtn.Size = UDim2.new(1, -24, 0, 30)
@@ -456,7 +436,7 @@ local statusLbl1 = Instance.new("TextLabel")
 statusLbl1.Position = UDim2.new(0, 8, 0, 2)
 statusLbl1.Size = UDim2.new(1, -16, 0, 13)
 statusLbl1.BackgroundTransparency = 1
-statusLbl1.Text = "Diamonds: 0 • OFF"
+statusLbl1.Text = VERSION .. " | Diamonds: 0 • ON"
 statusLbl1.Font = Enum.Font.Code
 statusLbl1.TextSize = 10
 statusLbl1.TextXAlignment = Enum.TextXAlignment.Left
@@ -466,7 +446,7 @@ local statusLbl2 = Instance.new("TextLabel")
 statusLbl2.Position = UDim2.new(0, 8, 0, 15)
 statusLbl2.Size = UDim2.new(1, -16, 0, 12)
 statusLbl2.BackgroundTransparency = 1
-statusLbl2.Text = "[B] toggle • [K] GUI • Auto-Farm ON"
+statusLbl2.Text = "Agarrados: 0 • Auto-Farm ON"
 statusLbl2.Font = Enum.Font.Code
 statusLbl2.TextSize = 9
 statusLbl2.TextColor3 = Color3.fromRGB(155, 165, 190)
@@ -499,7 +479,6 @@ local function refreshVisualState()
         ColorSequenceKeypoint.new(0.5, theme.main),
         ColorSequenceKeypoint.new(1.0, Color3.fromRGB(255, 255, 255))
     })
-    -- Auto Farm visual
     local afOn = getgenv().DB_AutoFarm
     local afTheme = afOn and THEMES.ON or THEMES.OFF
     autoFarmOrbit.grad.Color = afTheme.seq
@@ -514,7 +493,6 @@ local function refreshVisualState()
         ColorSequenceKeypoint.new(0.5, afTheme.main),
         ColorSequenceKeypoint.new(1.0, Color3.fromRGB(255, 255, 255))
     })
-    statusLbl2.Text = "[B] toggle • [K] GUI • Auto-Farm " .. (afOn and "ON" or "OFF")
 end
 
 local function triggerActionPulse()
@@ -529,7 +507,6 @@ local function triggerActionPulse()
     })
 end
 
--- ============ TOGGLES ============
 toggleBtn.MouseButton1Click:Connect(function()
     getgenv().DB_Enabled = not getgenv().DB_Enabled
     refreshVisualState()
@@ -538,17 +515,16 @@ end)
 
 autoFarmBtn.MouseButton1Click:Connect(function()
     getgenv().DB_AutoFarm = not getgenv().DB_AutoFarm
-    -- Si lo prendes de nuevo, resetea el contador de vacio para que no haga rejoin instantaneo
     if getgenv().DB_AutoFarm then
         getgenv().DB_EmptySince = nil
-        getgenv().DB_SeenDiamonds = false
+        getgenv().DB_LastCount = -1
+        getgenv().DB_LastCountTime = tick()
         getgenv().DB_StartTime = tick()
     end
     refreshVisualState()
     triggerActionPulse()
 end)
 
--- ============ MIN / CLOSE ============
 local minimized = false
 btnMin.MouseButton1Click:Connect(function()
     minimized = not minimized
@@ -566,7 +542,6 @@ btnX.MouseButton1Click:Connect(function()
     gui:Destroy()
 end)
 
--- ============ TECLA B / K ============
 UIS.InputBegan:Connect(function(i, gp)
     if gp then return end
     if i.KeyCode == Enum.KeyCode.B then
@@ -599,7 +574,7 @@ getgenv().DB_Conn = RunService.Heartbeat:Connect(function(dt)
 
     if not getgenv().DB_Enabled then
         if lastCount ~= -2 then
-            statusLbl1.Text = "Diamonds: 0 • OFF"
+            statusLbl1.Text = VERSION .. " | Diamonds: 0 • OFF"
             statusLbl1.TextColor3 = Color3.fromRGB(200, 205, 220)
             lastCount = -2
         end
@@ -612,50 +587,46 @@ getgenv().DB_Conn = RunService.Heartbeat:Connect(function(dt)
 
     local diamonds = findDiamonds()
     if #diamonds ~= lastCount then
-        statusLbl1.Text = string.format("Diamonds: %d • ON", #diamonds)
+        statusLbl1.Text = string.format("%s | Diamonds: %d • ON", VERSION, #diamonds)
         statusLbl1.TextColor3 = THEMES.ON.main
         lastCount = #diamonds
     end
+    statusLbl2.Text = string.format("Agarrados: %d • Auto-Farm %s", getgenv().DB_Collected, getgenv().DB_AutoFarm and "ON" or "OFF")
 
-    -- ============ AUTO FARM LOGICA: SI YA NO HAY DIAMONDS -> REJOIN ============
+    -- ============ AUTO FARM: DETECTA CUANDO YA TERMINO ============
     if getgenv().DB_AutoFarm and not getgenv().DB_Rejoining then
-        -- No hacer rejoin en los primeros segundos, deja que cargue el mapa
         if now - getgenv().DB_StartTime > getgenv().DB_GraceTime then
-            if #diamonds > 0 then
-                getgenv().DB_SeenDiamonds = true
+            -- Si el numero cambio, resetea el timer de estancado
+            if #diamonds ~= getgenv().DB_LastCount then
+                getgenv().DB_LastCount = #diamonds
+                getgenv().DB_LastCountTime = now
                 getgenv().DB_EmptySince = nil
-                statusLbl2.Text = "[B] toggle • [K] GUI • Auto-Farm ON"
-            else
-                -- Solo hace rejoin si ya vio diamantes antes, o si ya paso bastante tiempo sin ver ninguno
-                -- Asi si entras a un server vacio tambien hace rejoin y no se queda atorado
-                if getgenv().DB_SeenDiamonds then
-                    if not getgenv().DB_EmptySince then
-                        getgenv().DB_EmptySince = now
-                    end
-                    local waiting = now - getgenv().DB_EmptySince
-                    statusLbl2.Text = string.format("Sin diamonds... rejoin en %.0fs", math.max(0, getgenv().DB_EmptyWait - waiting))
-                    if waiting >= getgenv().DB_EmptyWait then
-                        print("[DiamondBringer] Ya no hay diamonds, rejoin para nuevo loop")
-                        statusLbl2.Text = "Rejoin..."
-                        doRejoin("sin-diamonds")
-                        return
-                    end
-                else
-                    -- Nunca vio diamantes, espera mas tiempo por si estan cargando lento
-                    if not getgenv().DB_EmptySince then
-                        getgenv().DB_EmptySince = now
-                    end
-                    local waiting = now - getgenv().DB_EmptySince
-                    statusLbl2.Text = string.format("Buscando... rejoin en %.0fs", math.max(0, 15 - waiting))
-                    if waiting >= 15 then
-                        print("[DiamondBringer] Nunca aparecieron diamonds, rejoin")
-                        doRejoin("sin-diamonds-nunca")
-                        return
-                    end
+            end
+
+            -- CASO 1: Ya no queda NINGUNO
+            if #diamonds == 0 then
+                if not getgenv().DB_EmptySince then getgenv().DB_EmptySince = now end
+                local waiting = now - getgenv().DB_EmptySince
+                statusLbl2.Text = string.format("Sin diamonds... rejoin en %.0fs | Agarrados: %d", math.max(0, getgenv().DB_EmptyWait - waiting), getgenv().DB_Collected)
+                if waiting >= getgenv().DB_EmptyWait then
+                    print("[DiamondBringer] 0 diamonds, rejoin")
+                    doRejoin("sin-diamonds")
+                    return
                 end
+            -- CASO 2: Quedan pero ya no bajan y ya agarro varios = ya no se pueden agarrar esos
+            elseif getgenv().DB_Collected > 0 and (now - getgenv().DB_LastCountTime) >= 10 then
+                statusLbl2.Text = "Estancado, rejoin..."
+                print("[DiamondBringer] Estancado en "..#diamonds.." diamonds, rejoin")
+                doRejoin("estancado")
+                return
+            -- CASO 3: Nunca aparecio ninguno en 15 seg = server vacio
+            elseif getgenv().DB_Collected == 0 and (now - getgenv().DB_StartTime) >= 20 and #diamonds == 0 then
+                print("[DiamondBringer] Server vacio, rejoin")
+                doRejoin("server-vacio")
+                return
             end
         else
-            statusLbl2.Text = "Cargando mapa..."
+            statusLbl2.Text = "Cargando mapa... " .. VERSION
         end
     end
 
@@ -673,4 +644,4 @@ getgenv().DB_Conn = RunService.Heartbeat:Connect(function(dt)
 end)
 
 refreshVisualState()
-print("[DiamondBringer V4] Listo. Auto-Farm ON + Auto-Rejoin mismo privado. [B] toggle, [K] GUI.")
+print("[DiamondBringer "..VERSION.."] Listo. Auto-Farm ON + Auto-Rejoin. [B] toggle, [K] GUI.")
